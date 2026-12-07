@@ -1,0 +1,297 @@
+// Kernel <-> Cartridge typed postMessage wire protocol and runtime validators.
+// Enforces docs/02-kernel-cartridge-contract.md across the null-origin iframe boundary.
+
+export const PROTOCOL_VERSION = 1 as const;
+export const MAX_STATE_BYTES = 65_536; // 64 KB cap matching 0001_kernel_foundation.sql
+export const MAX_SUMMARY_CHARS = 240;
+export const MAX_TELEMETRY_STRING_CHARS = 48; // enum-like tags only; never free-text PII
+export const RUSH_THRESHOLD_MS = 1_200;
+
+export type ReadingBand = "read_to" | "reads_alone" | "chapter_books" | "fluent";
+export type InputMode = "talk" | "tap" | "type";
+export type TurnMode = "teach" | "check" | "practice";
+export type TurnOutcome = "right" | "close" | "hint" | "miss" | "dont_know" | "handoff" | "info";
+export type SessionAction = "continue" | "slow_down" | "end_session";
+
+export type SkillSlice = {
+  place: "not_yet" | "working" | "done";
+  pKnown: number;
+};
+
+export type KernelBootPayload = {
+  protocolVersion: typeof PROTOCOL_VERSION;
+  cartridgeId: string;
+  today: string; // YYYY-MM-DD in family timezone
+  childSeed: string; // HMAC-derived per cartridge; never child_id or nickname
+  familySeed: string; // HMAC-derived per cartridge; never family_id
+  sharedDaysPlayed: number;
+  readingBand: ReadingBand;
+  ageBand: number;
+  settings: Record<string, unknown>;
+  skills: Record<string, SkillSlice>;
+  state: Record<string, unknown>;
+  revision: number;
+  assignment: Record<string, unknown> | null;
+};
+
+export type InputConfig = {
+  enabled: boolean;
+  placeholder: string;
+  submitLabel: string;
+  numericOnly?: boolean;
+};
+
+export type ReadableLine = {
+  id: string;
+  label: string;
+  text: string;
+};
+
+export type TelemetryMap = Record<string, number | boolean | string>;
+
+export type LearningEventInput = {
+  skillKeys: string[];
+  mode: TurnMode;
+  outcome: TurnOutcome;
+  hintsUsed: number;
+  durationMs: number;
+  inputMode: InputMode;
+  childInput?: string;
+  parentSummary: string;
+  telemetry?: TelemetryMap;
+};
+
+export type KernelToCartridgeMessage =
+  | { type: "kernel:boot"; payload: KernelBootPayload }
+  | { type: "kernel:childInput"; payload: { text: string; inputMode: InputMode } }
+  | { type: "kernel:readProgress"; payload: { lineId: string; phraseIndex: number; playing: boolean } }
+  | {
+      type: "kernel:judgeResult";
+      payload: {
+        requestId: string;
+        verdict: "right" | "close" | "hint" | "not_yet" | "not_a_guess";
+        fallbackUsed: boolean;
+      };
+    }
+  | {
+      type: "kernel:commitAck";
+      payload: {
+        requestId: string;
+        ok: boolean;
+        revision: number;
+        sessionAction: SessionAction;
+        error?: string;
+      };
+    };
+
+export type CartridgeToKernelMessage =
+  | {
+      type: "cartridge:hello";
+      payload: Record<string, never>;
+    }
+  | {
+      type: "cartridge:ready";
+      payload: {
+        title: string;
+        readableLines: ReadableLine[];
+        primaryLineId: string | null;
+        inputConfig: InputConfig;
+      };
+    }
+  | {
+      type: "cartridge:updateLines";
+      payload: {
+        readableLines: ReadableLine[];
+        primaryLineId: string | null;
+        inputConfig: InputConfig;
+      };
+    }
+  | {
+      type: "cartridge:judge";
+      payload: {
+        requestId: string;
+        prompt: string;
+        acceptedAnswers: string[];
+        childAnswer: string;
+        hintsShown: string[];
+      };
+    }
+  | {
+      type: "cartridge:commitTurn";
+      payload: {
+        requestId: string;
+        expectedRevision: number;
+        nextState: Record<string, unknown>;
+        event: LearningEventInput;
+      };
+    }
+  | {
+      type: "cartridge:completeTile";
+      payload: {
+        reason: "done_today" | "handoff" | "paused";
+        handoffLine?: string;
+        dinnerQuestion?: string;
+      };
+    }
+  | {
+      type: "cartridge:securityReport";
+      payload: {
+        cookieBlocked: boolean;
+        parentDomBlocked: boolean;
+        networkFetchBlocked: boolean;
+      };
+    };
+
+const FORBIDDEN_BOOT_KEYS = new Set(["nickname", "childId", "child_id", "familyId", "family_id", "email", "birthMonth", "birth_month"]);
+
+export function assertPrivacySafeBoot(boot: KernelBootPayload): void {
+  for (const key of Object.keys(boot)) {
+    if (FORBIDDEN_BOOT_KEYS.has(key)) {
+      throw new Error(`Privacy violation: forbidden identity field "${key}" in KernelBootPayload.`);
+    }
+  }
+}
+
+export function isPlainObject(v: unknown): v is Record<string, unknown> {
+  return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+
+export function isCartridgeMessage(data: unknown): data is CartridgeToKernelMessage {
+  if (!isPlainObject(data) || typeof data.type !== "string" || !isPlainObject(data.payload)) return false;
+  switch (data.type) {
+    case "cartridge:hello":
+      return true;
+    case "cartridge:ready":
+    case "cartridge:updateLines":
+      return Array.isArray(data.payload.readableLines) && isPlainObject(data.payload.inputConfig);
+    case "cartridge:judge":
+      return (
+        typeof data.payload.requestId === "string" &&
+        typeof data.payload.prompt === "string" &&
+        Array.isArray(data.payload.acceptedAnswers) &&
+        typeof data.payload.childAnswer === "string"
+      );
+    case "cartridge:commitTurn":
+      return (
+        typeof data.payload.requestId === "string" &&
+        typeof data.payload.expectedRevision === "number" &&
+        isPlainObject(data.payload.nextState) &&
+        isPlainObject(data.payload.event)
+      );
+    case "cartridge:completeTile":
+      return ["done_today", "handoff", "paused"].includes(String(data.payload.reason));
+    case "cartridge:securityReport":
+      return (
+        typeof data.payload.cookieBlocked === "boolean" &&
+        typeof data.payload.parentDomBlocked === "boolean" &&
+        typeof data.payload.networkFetchBlocked === "boolean"
+      );
+    default:
+      return false;
+  }
+}
+
+export function validateTelemetry(telemetry: TelemetryMap | undefined): string | null {
+  if (!telemetry) return null;
+  const keys = Object.keys(telemetry);
+  if (keys.length > 16) return "Telemetry exceeds 16 keys.";
+  for (const k of keys) {
+    const val = telemetry[k];
+    if (typeof val === "number") {
+      if (!Number.isFinite(val)) return `Telemetry key "${k}" must be a finite number.`;
+    } else if (typeof val === "boolean") {
+      continue;
+    } else if (typeof val === "string") {
+      if (val.length > MAX_TELEMETRY_STRING_CHARS || /\s{2,}/.test(val) || val.includes("@")) {
+        return `Telemetry key "${k}" must be a short enum tag (<= ${MAX_TELEMETRY_STRING_CHARS} chars), not free text.`;
+      }
+    } else {
+      return `Telemetry key "${k}" must be number, boolean, or enum tag.`;
+    }
+  }
+  return null;
+}
+
+export type KernelStoreState = {
+  revision: number;
+  state: Record<string, unknown>;
+  recentRushes: number;
+  events: (LearningEventInput & { rushed: boolean; revision: number })[];
+};
+
+export function applyTurnCommit(
+  store: KernelStoreState,
+  commit: Extract<CartridgeToKernelMessage, { type: "cartridge:commitTurn" }>["payload"],
+): { ok: boolean; revision: number; sessionAction: SessionAction; error?: string } {
+  if (commit.expectedRevision !== store.revision) {
+    return {
+      ok: false,
+      revision: store.revision,
+      sessionAction: "continue",
+      error: `Revision mismatch: expected ${store.revision}, got ${commit.expectedRevision}.`,
+    };
+  }
+
+  const serialized = JSON.stringify(commit.nextState);
+  if (new TextEncoder().encode(serialized).byteLength > MAX_STATE_BYTES) {
+    return {
+      ok: false,
+      revision: store.revision,
+      sessionAction: "continue",
+      error: `State exceeds ${MAX_STATE_BYTES} byte limit.`,
+    };
+  }
+
+  const ev = commit.event;
+  if (!ev.parentSummary || ev.parentSummary.length > MAX_SUMMARY_CHARS) {
+    return {
+      ok: false,
+      revision: store.revision,
+      sessionAction: "continue",
+      error: `parentSummary is required and must be <= ${MAX_SUMMARY_CHARS} characters.`,
+    };
+  }
+
+  const telemetryError = validateTelemetry(ev.telemetry);
+  if (telemetryError) {
+    return { ok: false, revision: store.revision, sessionAction: "continue", error: telemetryError };
+  }
+
+  const rushed = ev.outcome !== "info" && ev.durationMs >= 0 && ev.durationMs < RUSH_THRESHOLD_MS;
+  store.recentRushes = rushed ? store.recentRushes + 1 : Math.max(0, store.recentRushes - 1);
+  store.revision += 1;
+  store.state = commit.nextState;
+  store.events.push({ ...ev, rushed, revision: store.revision });
+
+  const sessionAction: SessionAction =
+    store.recentRushes >= 4 ? "end_session" : store.recentRushes >= 2 ? "slow_down" : "continue";
+
+  return { ok: true, revision: store.revision, sessionAction };
+}
+
+// Deterministic rule-based answer judge fallback ($0 cost, zero latency, Rule 3 safe).
+export function judgeByWordRule(acceptedAnswers: string[], childAnswer: string): "right" | "not_yet" | "not_a_guess" {
+  const clean = (s: string) =>
+    s
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}\s]/gu, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+
+  const guess = clean(childAnswer);
+  if (!guess || /^(i dont know|idk|no idea|not sure|skip|help)$/i.test(guess)) {
+    return "not_a_guess";
+  }
+
+  const guessWords = new Set(guess.split(" "));
+  for (const ans of acceptedAnswers) {
+    const target = clean(ans);
+    if (!target) continue;
+    if (guess === target) return "right";
+    const meaningful = target.split(" ").filter((w) => w.length > 2 || /^\d+$/.test(w));
+    if (meaningful.length > 0 && meaningful.every((w) => guessWords.has(w))) {
+      return "right";
+    }
+  }
+  return "not_yet";
+}

@@ -1,0 +1,13 @@
+node_modules/
+.next/
+out/
+certificates/
+.speech-cache/
+.env*
+!.env.example
+*.tsbuildinfo
+next-env.d.ts
+/Quark Tutor board.html
+/scripts/family.local.json
+/scripts/family.test.json
+/.claude/worktrees/
