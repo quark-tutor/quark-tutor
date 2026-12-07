@@ -7,6 +7,7 @@ Every product, architecture, and workflow decision `quark-tutor` rests on, newes
 ## 6 December 2026: Public repository from day one (`github.com/quark-tutor/quark-tutor`)
 
 - **Open for audit from the first commit:** `quark-tutor` is published publicly at `https://github.com/quark-tutor/quark-tutor` from day one under MIT + CC BY 4.0, with zero secrets and zero child names anywhere in the repository (Brandon, 6 Dec 2026: *"yes, our repo should be public from day 1. reverse engineering software is comically easy these days anyway and that way anyone can audit it whenever they like which makes everyone trust it more."*).
+- **Baseline root commit executed (6 Dec 2026):** Brandon replied `"go"` at Stop 1 of `docs/baseline-slice.md`, authorizing creation of public `quark-tutor/quark-tutor`, committing the 43 audited baseline files on `main` (`8005c87`, including Next.js-generated `AGENTS.md` to keep the tree clean and keeping WWC docs as drafted), deleting unused spike scratch files (`cartridges/demo-cartridges.ts`, `scripts/speech-smoke.mts`), and opening working branch `phase-1-kernel`.
 
 ---
 

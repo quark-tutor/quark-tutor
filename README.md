@@ -2,6 +2,7 @@
 
 **An open, zero-profit tutoring platform that helps parents give their children a rich, challenging, personalized education at home—built on a small Trusted Kernel, hermetically sandboxed Educational Cartridges, and a shared Open Curriculum Commons.**
 
+- **Status (6 Dec 2026):** Clean baseline live on `main` (`8005c87`) at [github.com/quark-tutor/quark-tutor](https://github.com/quark-tutor/quark-tutor); working branch `phase-1-kernel` carries close records (`docs/as-built.md`).
 - **Primary domain:** `quarktutor.org` (`quark-tutor.org` and `quark-ai.org` redirect via `301`)
 - **Code license:** [MIT](LICENSE)
 - **Documentation & shared curriculum license:** [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
