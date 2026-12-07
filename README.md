@@ -2,7 +2,7 @@
 
 **An open, zero-profit tutoring platform that helps parents give their children a rich, challenging, personalized education at home—built on a small Trusted Kernel, hermetically sandboxed Educational Cartridges, and a shared Open Curriculum Commons.**
 
-- **Status (6 Dec 2026):** Clean baseline released to `main` (`9c191f6`) at [github.com/quark-tutor/quark-tutor](https://github.com/quark-tutor/quark-tutor); next slice on `phase-1-kernel` is *Test/live Supabase & Cloudflare R2 storage plumbing* (`docs/as-built.md`).
+- **Status (7 Dec 2026):** Public mission (`/`), conclusions-first research principles & concepts (`/research`), parent authority (`/beliefs`), Wonder Wall preview (`/wall`), and production cloud-speech cost guard built and closed on `phase-1-kernel` (pending release to `main`, currently at `9c191f6`); next slice is *Live Vercel deployment & domain redirects (`quarktutor.org`)* (`docs/as-built.md`).
 - **Primary domain:** `quarktutor.org` (`quark-tutor.org` and `quark-ai.org` redirect via `301`)
 - **Code license:** [MIT](LICENSE)
 - **Documentation & shared curriculum license:** [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
@@ -16,6 +16,7 @@
 | [03 — Platform Subsystems & Voice Scaling](docs/03-platform-architecture.md) | 5-minute parent onboarding, write-once/gate-per-family curation, contributor doors, and million-student voice scaling |
 | [04 — Resilience & Anti-Capture Charter](docs/04-resilience-and-anti-capture.md) | Structural defenses against ed-tech capture, copyright attacks, culture-war weaponization, and deplatforming |
 | [05 — Wonder Wall Cartridges](docs/05-wonder-wall-cartridges.md) | The five single-word Inquiry Cartridges (`Look`, `Wonder`, `Listen`, `World`, `Story`), retiring LLM `Puzzle` for `Boat`, and interest-led variable depth + related-topic branching |
+| [06 — Living Research Foundation](docs/06-research-foundation.md) | Quark Tutor's eight Core Design Principles and conclusions-first cognitive science entries with primary peer-reviewed links (mirrors `/research`) |
 | [0001_kernel_foundation.sql](supabase/migrations/0001_kernel_foundation.sql) | Fixed Kernel + Cartridge Postgres schema with Row-Level Security and partitioned turn events |
 
 ## Running Slice 1: The iPad Voice, Read-Along & Cartridge Sandbox Spike

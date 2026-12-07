@@ -4,6 +4,26 @@ What exists in `quark-tutor` right now, newest first. Updated at every `/wwc:clo
 
 ---
 
+## 7 December 2026: Public mission, conclusions-first `/research`, `/beliefs`, `/wall`, and production cloud-speech cost guard (`phase-1-kernel`)
+
+**Where it stands:** `phase-1-kernel` now holds the public website framework (`/`, `/research`, `/research/[slug]`, `/beliefs`, `/wall`), mirrored research foundation (`docs/06-research-foundation.md`), and production cloud-speech billing guard (`kernel/speech/cost-guard.ts`), with `npm test` (`6/6` files, `20/20` tests), `npm run typecheck` (`0` errors), and `npm run build` (`17/17` routes) passing and zero tracked binary PNGs (`docs/reports/**/*.png` gitignored). `main` remains at `9c191f6` pending the release push. **No Vercel deployment, GoDaddy DNS cutover, Supabase project, or R2 bucket connected yet**, and **`../quark` (v1 live) completely untouched**. Next up: *Live Vercel deployment & domain redirects (`quarktutor.org`)*.
+
+### What was added on `phase-1-kernel` (7 Dec 2026)
+- **Public website in crisp Wikipedia-clean styling (`app/page.tsx`, `app/site.module.css`, `app/site-chrome.tsx`, `app/layout.tsx`):**
+  - Pure `#ffffff` white background, `#202122` ink, `#eaecf0` / `#c8ccd1` / `#a2a9b1` borders, `#f8f9fa` info panels, `#3366cc` link blue, and top nav `Mission · Research · Beliefs · Wonder Wall · GitHub`.
+  - Root `viewport` omits `maximumScale: 1` and `userScalable: false` so mobile/tablet visitors can pinch-to-zoom on reading pages.
+  - Home page (`/`): `"Welcome to Quark, the open-source tutor anyone can train."` positive mission framing (MIT code + CC BY 4.0 curriculum), *1. The opportunity*, *2. Trusted Kernel + Sandboxed Cartridges + Open Commons*, *3. The Omakase lever* (*Appetizer ~10–15%*, *Focused ~25–40%*, *Full Omakase up to ~80%*), and *4. The honest 80% / 20% contract* (~10–15% built today vs. ~80% goal vs. 20% non-negotiable off-screen).
+- **Conclusions-first living `/research` framework (`content/research/`, `app/research/`, `docs/06-research-foundation.md`):**
+  - Opens with Quark's **8 Core Design Principles** (*1. Minimalist kid screens* through *8. Respect the 80% / 20% off-screen split*), linking directly to **8 individual, conclusions-first concept entries** (*Working Memory & Cognitive Load*, *Crystallized Intelligence*, *Automaticity*, *Reading Rope & Background Knowledge*, *Zone of Proximal Development*, *Worked Examples & Secondary Knowledge*, *Guarded Practice vs. AI Crutches*, *Spaced Retrieval & External Benchmarks*), each starting with `Conclusion:` and `Why it matters to Quark:` plus 24 verified clickable outbound DOI / NBER / Google Scholar links, statically generated `/research/[slug]` pages, and a 4-item Open Questions Queue.
+- **Top-level `/beliefs` page (`app/beliefs/page.tsx`):**
+  - Explains why hidden worldviews break trust in education, states Quark's non-negotiable anti-brainwashing floor (Founding Rule #1), and documents the 6 parent-authority safeguards (Belief Quiz, timing & perspective choices, equal co-guardian say, unilateral one-tap blackballs, disagreements defaulting to parent-led at home, and guardian review before anything reaches a child).
+- **Wonder Wall moved to `/wall` (`app/wall/page.tsx`, `app/kernel-shell.tsx`):**
+  - Preserves the untouched `#f4f0e6` kid screen, all 6 tiles (`Look · Wonder · Listen · World · Story · Boat`), `?lab=1` inspector, and on-device WebGPU STT; adds a subtle `← Quark Tutor` link on the wall overview header only while keeping open Cartridges strictly to `Back to wall` alone at top (Rule 7).
+- **Production cloud-speech cost guard (`kernel/speech/cost-guard.ts`, `app/api/speech/*`, `kernel/speech/google-cloud.ts`):**
+  - In `NODE_ENV === "production"`, uncached `/api/speech/say` and all `/api/speech/hear` requests return HTTP `503` (`PUBLIC_CLOUD_SPEECH_PAUSED`) unless `QUARK_ALLOW_PUBLIC_CLOUD_SPEECH=1` is explicitly set; already-cached MP3s still serve at $0 (`X-Speech-Cache: HIT`), and local `dev` / `dev:ipad` stays unchanged. Covered by `7` Vitest unit/route tests (`kernel/speech/cost-guard.test.ts`).
+
+---
+
 ## 6 December 2026: Clean public baseline (`github.com/quark-tutor/quark-tutor`) and `phase-1-kernel`
 
 **Where it stands:** `phase-1-kernel` was released to `main` on 6 December 2026 at commit `9c191f6` (`9c191f6f915cc4e44270100bd25c98bc414f1221`) on public repository `https://github.com/quark-tutor/quark-tutor` (clean 43-file baseline plus WWC close records; unused spike scratch files `cartridges/demo-cartridges.ts` and `scripts/speech-smoke.mts` removed; `npm test`, `npm run typecheck`, and `npm run build` passing; zero secrets, caches, certificates, or child names tracked). **No Supabase project or R2 bucket connected yet**, and **`../quark` (v1 live) completely untouched**. Next up: *Test/live Supabase & Cloudflare R2 storage plumbing*.
