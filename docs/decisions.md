@@ -4,6 +4,12 @@ Every product, architecture, and workflow decision `quark-tutor` rests on, newes
 
 ---
 
+## 7 December 2026: Released to `main` (`b019812`)
+
+- **Released to `main`, 7 December 2026:** Public mission & living research website framework (`docs/website-framework-slice.md`, 5 commits fast-forwarded `9c191f6..b019812` on `https://github.com/quark-tutor/quark-tutor`). Brandon typed `"go"` at Stop 1, sent Stop 2 chat revisions, typed `"/wwc:release"` cleanly at Stop 3 (*Your look*, `12:36`), and typed `"go"` at the release stop (`13:41`).
+
+---
+
 ## 7 December 2026: Crisp Wikipedia-clean public site, conclusions-first `/research`, `/beliefs` tab, and local-only report screenshots
 
 - **Wikipedia-clean public aesthetic (replaces beige/forest-green blog theme on public pages):** Public pages (`/`, `/research`, `/research/[slug]`, `/beliefs`) use a crisp `#ffffff` white background, `#202122` ink, light gray structural borders (`#eaecf0` / `#c8ccd1` / `#a2a9b1`), `#3366cc` link blue, and an information-first wider layout so design stays out of the way of content; `/wall`'s distraction-free `#f4f0e6` kid screen stays untouched (Stop 2 chat feedback, 7 Dec 2026).
