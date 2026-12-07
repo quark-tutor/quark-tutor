@@ -4,62 +4,41 @@ export interface ResearchCitation {
   year: string;
   title: string;
   venue: string;
-  effectOrFinding: string;
+  url: string;
+  linkLabel: string;
+  finding: string;
 }
 
-export interface MechanismPillar {
-  name: string;
-  summary: string;
-  detail: string;
-}
-
-export interface EvidenceFinding {
-  label: string;
-  detail: string;
-  citationIds: string[];
-}
-
-export interface DesignChange {
-  title: string;
-  detail: string;
-}
-
-export interface ResearchAudit {
-  slug: string;
+export interface CoreDesignPrinciple {
   number: number;
   title: string;
-  shortTitle: string;
-  dateAudited: string;
-  statusLabel: string;
   summary: string;
-  verdictOneLine: string;
-  claim: {
-    question: string;
-    context: string[];
-  };
-  mechanism: {
-    intro: string;
-    pillars: MechanismPillar[];
-  };
-  evidence: {
-    intro: string;
-    findings: EvidenceFinding[];
-  };
-  tradeoffs: {
-    pros: string[];
-    consAndLimits: string[];
-    competingBiases: string[];
-  };
-  designImpact: {
-    verdict: string;
-    changes: DesignChange[];
-  };
-  citations: ResearchCitation[];
+  conceptSlugs: readonly string[];
+}
+
+export interface ConceptFinding {
+  label: string;
+  detail: string;
+  citationIds: readonly string[];
+}
+
+export interface ResearchConcept {
+  slug: string;
+  title: string;
+  dateUpdated: string;
+  statusNote?: string;
+  conclusion: string;
+  whyItMattersToQuark: string;
+  principleNumbers: readonly number[];
+  mechanism: string;
+  keyFindings: readonly ConceptFinding[];
+  caveatsAndLimits: readonly string[];
+  citations: readonly ResearchCitation[];
 }
 
 export interface OpenResearchQuestion {
   id: string;
   title: string;
-  claimUnderReview: string;
+  question: string;
   whyItMatters: string;
 }

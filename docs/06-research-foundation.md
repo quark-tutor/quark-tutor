@@ -1,102 +1,101 @@
 # 06 — Living Research Foundation (`quarktutor.org/research`)
 
-**Purpose:** Quark Tutor does not publish ed-tech marketing slogans. Every core assumption in the platform is openly audited against peer-reviewed cognitive science—pros, cons, competing biases, and places where the evidence forces us to change our own design.
-
-This document mirrors the typed web registry in [`content/research/audits.ts`](../content/research/audits.ts) (rendered at `/research` and `/research/[slug]`).
+**How this page is organized (conclusions first):** Until better evidence proves otherwise, the eight Core Design Principles below summarize how Quark Tutor believes children learn effectively and what our community builds around. Each principle links directly to concise, individual concept entries with clickable primary sources (`content/research/concepts.ts`, rendered at `/research` and `/research/[slug]`).
 
 ---
 
-## How to add a new audit (Audit #3+)
+## Core Design Principles (1–8)
 
-1. Append one typed `ResearchAudit` object to `RESEARCH_AUDITS` in [`content/research/audits.ts`](../content/research/audits.ts) following the five-part template below:
-   - **The Claim / Question**
-   - **How the Cognitive Mechanism Works**
-   - **What Peer-Reviewed Evidence Shows** (real citations & effect sizes)
-   - **Pros, Cons & Competing Biases**
-   - **How This Shapes (or Changes) Quark's Design**
-2. Mirror the audit summary and citations in this file (`docs/06-research-foundation.md`) and remove its item from the Open Questions Queue if completed.
-3. Run `npm test` and `npm run typecheck` — `content/research/audits.test.ts` automatically verifies unique slugs, sequential numbering, required sections, and citation links, and Next.js automatically generates `/research/<slug>` with zero layout changes.
-
----
-
-## Audit 1 — Building Useful Intelligence: Crystallized Knowledge, Working Memory, Automaticity & the Zone of Proximal Development
-
-- **Web route:** `/research/building-useful-intelligence`
-- **Audited:** 7 December 2026
-- **Status:** Foundational mechanism
-- **One-line conclusion:** Useful intelligence is built by moving rich, organized knowledge and fluent core skills into long-term memory—not by brain-training games or flashy screens.
-
-### 1. The Claim / Question
-What does it actually take to build durable, useful intelligence in a child—and why do so many classrooms and ed-tech apps fail to produce it?
-
-### 2. How the Cognitive Mechanism Works
-- **Fluid ($G_f$) vs. Crystallized ($G_c$) Intelligence (CHC Theory):** Abstract brain-training puzzles barely budge raw fluid processing speed, yet expanding organized domain knowledge ($G_c$) steadily raises what a child can comprehend, compare, and solve.
-- **Working Memory (~3–5 items) vs. Long-Term Memory:** Conscious Working Memory holds roughly 3–5 novel items at once before pieces fall off the edge; Long-Term Memory is effectively unlimited. Learning binds separate pieces into chunks in long-term memory so a whole concept later occupies one slot on the desk.
-- **Automaticity:** Until decoding words or recalling core arithmetic facts is fluent, low-level mechanics occupy the whole 3–5 item workbench, crowding out reading comprehension and multi-step reasoning.
-- **Scarborough's Reading Rope & Background Knowledge:** Past early decoding (grades 2–6), reading comprehension depends heavily on world knowledge, vocabulary, and morphology rather than generic "find the main idea" worksheets.
-- **Zone of Proximal Development (Optimal Challenge Band):** Learning peaks near the edge of current mastery (~80–85% success / ~15% challenge)—neither coasting nor drowning.
-- **Screen clutter & passive skimming:** Badges, streaks, autoplay feeds, and noisy menus inject extraneous cognitive load that steals the exact working-memory slots learning requires.
-
-### 3. Peer-Reviewed Evidence
-- **Carroll (1993); McGrew (2009); Melby-Lervåg & Hulme (2013, *Developmental Psychology*):** CHC consensus on $G_f$ and $G_c$; meta-analysis of 23 working-memory training studies finds near-zero far transfer to general reasoning or school achievement ($d \approx 0.00$–$0.09$).
-- **Cowan (2001, *Behavioral and Brain Sciences*); Baddeley (2000, *Trends in Cognitive Sciences*); Sweller, Ayres & Kalyuga (2011):** Working-memory capacity sits near $4 \pm 1$ unfamiliar chunks; cutting extraneous interface clutter directly improves schema acquisition.
-- **LaBerge & Samuels (1974, *Cognitive Psychology*); Logan (1988, *Psychological Review*):** Automaticity shifts low-level operations to direct retrieval, freeing finite attention for higher-order comprehension.
-- **Recht & Leslie (1988, *Journal of Educational Psychology*); Scarborough (2001):** Weak readers with strong baseball knowledge outperformed strong readers without baseball knowledge on a baseball text; Scarborough's Reading Rope links decoding to background knowledge and vocabulary.
-- **Vygotsky (1978); Bjork (1994); Wilson et al. (2019, *Nature Communications*):** ZPD and desirable difficulties operationalized near an ~85% accuracy / ~15% error sweet spot.
-
-### 4. Pros, Cons & Competing Biases
-- **Pros:** Gives builders a single testable engineering rule—protect working memory, build rich knowledge, automate core tools, and stay near each child's real edge.
-- **Cons & limits:** ZPD shifts hour by hour; automaticity without meaning becomes joyless rote drill; facts without real books and conversation become brittle trivia; screens never replace paper reading or embodied experience.
-- **Competing biases:** Romantic discovery underestimates working-memory limits; rigid traditionalism undervalues curiosity; commercial ed-tech mistakes dopamine engagement for learning.
-
-### 5. How This Shapes Quark's Design
-- Distraction-free kid screens (`Back to wall` only at top inside an open Cartridge; zero streaks, badges, or sidebars).
-- Wonder Wall (`Look · Wonder · Listen · World · Story`) builds broad background knowledge feeding the Reading Rope.
-- Concrete simulation Cartridges (`Boat` and future math engines) build meaningful automaticity.
-- Per-skill edge tracking plus *"lower the doorstep, never mandate"* on avoided tiles, bounded by the honest 80% / 20% off-screen contract.
+1. **Minimalist kid screens** — Inside an open Cartridge, show only a single `Back to wall` button and the voice/answer bar so scarce working memory stays on the idea, not interface noise. (*Working Memory & Cognitive Load*)
+2. **Breadth that feeds the Reading Rope** — Use the daily Wonder Wall (`Look · Wonder · Listen · World · Story`) to build wide world knowledge, vocabulary, and morphology across science, history, art, music, and literature. (*Crystallized Intelligence*, *Reading Rope & Background Knowledge*)
+3. **Concrete fluency engines** — Build automaticity in foundational tools (like multiplication in *Trading Boat* and early decoding) through concrete, meaningful mechanics so basic recall stops crowding out deeper thinking. (*Automaticity*, *Working Memory & Cognitive Load*)
+4. **Individual edge tracking** — Adapt to each child's productive challenge band (~80–85% success) instead of one-pace classroom locks, and lower the doorstep rather than mandating when a child repeatedly skips a tile. (*Zone of Proximal Development*)
+5. **Demonstrate first on brand-new secondary skills** — When introducing unfamiliar academic procedures (like equivalent fractions, long division, or syntax), show a clear worked example before asking questions instead of forcing blind guessing. (*Worked Examples & Secondary Knowledge*)
+6. **Hint, don't tell during practice** — Once a skill has been shown, require the child to try first and give fading step-level hints rather than answers—with zero answer-key biasing in Speech-to-Text and a handoff to a person at the final rung. (*Guarded Practice vs. AI Crutches*, *Worked Examples & Secondary Knowledge*)
+7. **Test cold after a delay against outside benchmarks** — Never mark mastery while hints are still on: rigorous Subject Cartridges verify retention with separate zero-hint checks days and weeks later, audited over time against independent standardized exams. (*Spaced Retrieval & External Benchmarks*)
+8. **Respect the 80% / 20% off-screen split** — Aim software at the ~80% of academic instruction it can carry well, and leave the non-negotiable 20% to handwriting on paper, real physical chapter books, hands-on projects, and human conversation. (*Reading Rope & Background Knowledge*, *Spaced Retrieval & External Benchmarks*)
 
 ---
 
-## Audit 2 — "Hint, Don't Tell" Examined: When to Demonstrate First, When to Hint, and When to Test Cold
+## Concept Entries (Conclusions First)
 
-- **Web route:** `/research/demonstrate-hint-test`
-- **Audited:** 7 December 2026
-- **Status:** Refines Founding Rule #3
-- **One-line conclusion:** "Hint, don't tell" is wrong on brand-new skills (demonstrate first), right during guided practice (prevent the AI crutch), and insufficient for mastery (test cold after a delay).
+### 1. Working Memory & Cognitive Load (`/research/working-memory-cognitive-load`)
+- **Conclusion:** Conscious working memory holds only about 3 to 5 unfamiliar items at once; every flashing badge, sidebar, or split-attention menu consumes slots that belong to the idea being learned.
+- **Why it matters to Quark:** Governs Principle 1 — strictly `Back to wall` alone above an open Cartridge and zero engagement clutter.
+- **Primary sources:**
+  - Cowan (2001), *Behavioral and Brain Sciences* — https://doi.org/10.1017/s0140525x01003922
+  - Baddeley (2000), *Trends in Cognitive Sciences* — https://doi.org/10.1016/S1364-6613(00)01538-2
+  - Sweller, Ayres & Kalyuga (2011), *Cognitive Load Theory* — https://doi.org/10.1007/978-1-4419-8126-4
 
-### 1. The Claim / Question
-Quark's original Founding Rule #3 says *"Hints, never answers — the child guesses first."* Does cognitive science actually support using *"hint, don't tell"* everywhere?
+### 2. Crystallized Intelligence (`/research/crystallized-intelligence`)
+- **Conclusion:** Abstract "brain-training" puzzles barely move raw fluid intelligence (far-transfer $d \approx 0.00$–$0.09$), whereas building a wide, organized web of real-world knowledge ($G_c$) reliably multiplies what a child can understand and reason through.
+- **Why it matters to Quark:** Governs Principle 2 — daily Wonder Wall exploration in real science, art, history, music, and stories instead of abstract brain-game filler.
+- **Primary sources:**
+  - Melby-Lervåg & Hulme (2013), *Developmental Psychology* — https://doi.org/10.1037/a0028228
+  - Carroll (1993), *Human Cognitive Abilities* — https://doi.org/10.1017/CBO9780511571312
+  - McGrew (2009), *Intelligence* — https://doi.org/10.1016/j.intell.2008.08.004
 
-### 2. How the Cognitive Mechanism Works
-- **Biologically Primary vs. Biologically Secondary Knowledge (Geary):** Spoken language develops naturally; reading, fractions, algebra, and formal writing are cultural inventions. Forcing novices to guess an unseen secondary rule wastes working memory on blind trial-and-error.
-- **Worked-Example Effect → Fading → Expertise Reversal (Sweller; Kalyuga):** Explicit worked examples help novices form an initial schema; once familiarity grows, keeping heavy guidance slows learners down, so scaffolding must fade into independent attempts.
-- **Knowledge–Learning–Instruction (KLI) Framework (Koedinger, Corbett & Perfetti):** Facts, procedural rules, and conceptual principles require different teaching events.
-- **The AI Crutch vs. Cold Unassisted Retrieval:** Unguarded answer-giving creates an illusion of competence that collapses when the tool is removed; hints are also training wheels that must drop to zero (`hints_used = 0`) after a delay to verify genuine mastery.
+### 3. Automaticity (`/research/automaticity`)
+- **Conclusion:** Fast, effortless recall of foundational skills (word decoding, core arithmetic facts) frees limited working memory so a child can focus on meaning, strategy, and multi-step reasoning.
+- **Why it matters to Quark:** Governs Principle 3 — concrete, rule-verified fluency engines like *Boat* (*The Trading Boat*) for multiplication.
+- **Primary sources:**
+  - LaBerge & Samuels (1974), *Cognitive Psychology* — https://doi.org/10.1016/0010-0285(74)90015-2
+  - Logan (1988), *Psychological Review* — https://doi.org/10.1037/0033-295X.95.4.492
 
-### 3. Peer-Reviewed Evidence
-- **Geary (2008, *Educational Psychologist*); Sweller & Cooper (1985, *Cognition and Instruction*); Kirschner, Sweller & Clark (2006, *Educational Psychologist*):** On novel biologically secondary material, worked examples outperform unguided discovery/guessing in learning speed, accuracy, and transfer.
-- **Kalyuga, Ayres, Chandler & Sweller (2003, *Educational Psychologist*); Koedinger, Corbett & Perfetti (2012, *Cognitive Science*):** Expertise Reversal proves initial explicit guidance must fade as schemas form; KLI maps knowledge types to tailored instructional events.
-- **Bastani et al. (2025, *PNAS*, RCT of ~1,000 high school math students):** Unguarded AI boosted practice **+48%** but reduced subsequent unassisted exam scores by **-17%** compared with no AI; a safeguarded hint-giving AI boosted practice **+127%** and prevented the -17% exam harm.
-- **VanLehn (2011, *Educational Psychologist*):** Human 1-on-1 tutoring averages **$d = 0.79$**; step-based tutoring systems achieve **$d = 0.76$**; answer-only systems reach only **$d = 0.31$**.
-- **Dunlosky et al. (2013, *Psychological Science in the Public Interest*):** Unassisted practice testing (retrieval) and distributed spacing are the only two High Utility techniques across domains.
-- **Kulik & Fletcher (2016, *Review of Educational Research*, 50 ITS evaluations):** Tutoring gains appear much larger on self-made local tests (median **$d \approx 0.73$**) than on independent external standardized tests (**$d \approx 0.13$–$0.37$**).
+### 4. Reading Rope & Background Knowledge (`/research/reading-rope-background-knowledge`)
+- **Conclusion:** Once early phonics locks in, reading comprehension depends far more on background knowledge, vocabulary, and morphology than on generic "find the main idea" worksheets—and sustained deep reading still belongs heavily on physical paper.
+- **Why it matters to Quark:** Governs Principles 2 and 8 — Wonder Wall breadth feeds language comprehension while the 80% / 20% contract preserves real chapter books off-screen.
+- **Primary sources:**
+  - Recht & Leslie (1988), *Journal of Educational Psychology* — https://doi.org/10.1037/0022-0663.80.1.16
+  - Scarborough (2001), *Handbook of Early Literacy Research* — https://scholar.google.com/scholar?q=Scarborough+2001+Connecting+early+language+and+literacy+Reading+Rope
 
-### 4. Pros, Cons & Competing Biases
-- **Pros:** Replaces false either/or dogma with a clear three-phase progression; avoids both novice overload and the AI crutch; insists on outside benchmarks instead of self-grading.
-- **Cons & limits:** Long worked examples invite passive watching unless paired immediately with active attempts; timing the fade is delicate; cold checks must stay calm and non-punitive; even safeguarded hints still require unassisted transfer practice to lift exam scores above baseline.
-- **Competing biases:** Pure Socratic dogma strands novices; pure lecture skips effortful retrieval; commercial ed-tech keeps hints generous and grades its own homework to keep dashboards green.
+### 5. Zone of Proximal Development (`/research/zone-of-proximal-development`)
+- **Conclusion:** Children learn fastest right at the active edge of what they can almost do independently (roughly an ~80–85% success band)—not coasting on mastered work and not drowning in one-pace classroom confusion.
+- **Why it matters to Quark:** Governs Principle 4 — per-skill edge tracking, variable depth on the Wonder Wall, and *"lower the doorstep, never mandate"* on avoided tiles.
+- **Primary sources:**
+  - Wilson et al. (2019), *Nature Communications* — https://doi.org/10.1038/s41467-019-12552-4
+  - Vygotsky (1978), *Mind in Society* — https://scholar.google.com/scholar?q=Vygotsky+1978+Mind+in+Society+Zone+of+Proximal+Development
+  - Bjork (1994), *Metacognition* — https://scholar.google.com/scholar?q=Bjork+1994+desirable+difficulties+Memory+and+metamemory
 
-### 5. How This Shapes (and Changes) Quark's Design
-- **Direct refinement of how Rule #3 applies in rigorous Subject Cartridges** (while keeping the Wonder Wall purely exploratory, with zero tests):
-  1. **Phase 1 — Introduce (Demonstrate First):** Show a clean worked example (`mode = 'teach'`) before asking the child to perform a brand-new biologically secondary procedure.
-  2. **Phase 2 — Guided Practice (Hint, Don't Tell):** Child attempts first (`mode = 'practice'`), step-level Socratic hints prevent the AI crutch and fade over time, STT never receives answer-key biasing, and the final rung hands off to a parent.
-  3. **Phase 3 — Mastery Verification (Test Cold + Delayed Recall):** Separate unassisted checks (`mode = 'check'`, `hints_used = 0`) spaced via `review_queue` and benchmarked over time against independent external standardized exams (Iowa/SAT-10/MAP, NAEP/TIMSS, later CLEP/AP).
+### 6. Worked Examples & Secondary Knowledge (`/research/worked-examples-secondary-knowledge`) *(Refines Founding Rule #3)*
+- **Conclusion:** *"Hint, don't tell"* is wrong on brand-new academic procedures: children do not discover fractions or algebra by blind guessing, so explicit worked demonstration must come first—and then fade as skill grows.
+- **Why it matters to Quark:** Governs Principles 5 and 6 — rigorous Subject Cartridges open new biologically secondary skills with a clear worked example (`mode = 'teach'`) before fading into hinted practice (`mode = 'practice'`).
+- **Primary sources:**
+  - Geary (2008), *Educational Psychologist* — https://doi.org/10.1080/00461520802392133
+  - Sweller & Cooper (1985), *Cognition and Instruction* — https://doi.org/10.1207/s1532690xci0201_3
+  - Kirschner, Sweller & Clark (2006), *Educational Psychologist* — https://doi.org/10.1207/s15326985ep4102_1
+  - Kalyuga, Ayres, Chandler & Sweller (2003), *Educational Psychologist* — https://doi.org/10.1207/S15326985EP3801_4
+  - Koedinger, Corbett & Perfetti (2012), *Cognitive Science* — https://doi.org/10.1111/j.1551-6709.2012.01245.x
+
+### 7. Guarded Practice vs. AI Crutches (`/research/guarded-practice-vs-ai-crutches`)
+- **Conclusion:** Unguarded chatbots that give answers boost practice performance (+48%) while cutting unassisted exam scores (-17%), whereas step-level Socratic tutoring nearly matches 1-on-1 human tutoring ($d = 0.76$ vs. $0.79$).
+- **Why it matters to Quark:** Governs Principle 6 — during practice, the child attempts first, hints never give away answers, Speech-to-Text never receives answer-key biasing, and the final rung hands off to a parent at home.
+- **Primary sources:**
+  - Bastani et al. (2025), *PNAS* — https://doi.org/10.1073/pnas.2422633122
+  - VanLehn (2011), *Educational Psychologist* — https://doi.org/10.1080/00461520.2011.611369
+  - Bloom (1984), *Educational Researcher* — https://doi.org/10.3102/0013189X013006004
+  - Nickow, Oreopoulos & Quan (2020), *NBER Working Paper 27476* — https://doi.org/10.3386/w27476
+
+### 8. Spaced Retrieval & External Benchmarks (`/research/spaced-retrieval-external-benchmarks`)
+- **Conclusion:** Unassisted retrieval and spaced review are the highest-utility drivers of durable memory, and independent external standardized tests—not self-made internal dashboards—are the only honest proof of mastery.
+- **Why it matters to Quark:** Governs Principles 7 and 8 — rigorous Subject Cartridges verify mastery with zero-hint delayed checks (`hints_used = 0` via `review_queue`) aligned over time to real outside standardized exams (Iowa/SAT-10/MAP, NAEP/TIMSS, CLEP/AP).
+- **Primary sources:**
+  - Dunlosky et al. (2013), *Psychological Science in the Public Interest* — https://doi.org/10.1177/1529100612453266
+  - Kulik & Fletcher (2016), *Review of Educational Research* — https://doi.org/10.3102/0034654315581420
 
 ---
 
-## Open Questions Queue (Next to Audit)
+## Open Questions Queue (Next to Research)
 
-1. **Game mechanics that teach vs. entertainment hooks** — intrinsic mathematical simulations vs. extrinsic streaks, points, and overjustification.
-2. **Oral reading fluency, synchronized read-along & silent screen reading** — where synchronized read-along helps vs. where physical paper books beat screens for deep comprehension.
-3. **External standardized benchmarks for honest homeschool verification** — aligning mastery verification to outside norms without narrow test-prep gaming.
-4. **Handwriting, paper scratchwork & the non-negotiable off-screen 20%** — translating embodied off-screen learning science into practical family routines.
+1. **Game mechanics that teach vs. entertainment hooks** — concrete simulation loops vs. extrinsic badges, streaks, and overjustification.
+2. **Oral reading fluency, synchronized read-along & physical paper books** — where read-along audio helps vs. where paper books outperform screens for sustained comprehension.
+3. **External standardized benchmarks in practice** — aligning Mastery Cartridges to outside norms without narrow test-prep tricks.
+4. **Handwriting, paper scratchwork & the off-screen 20%** — translating embodied motor-learning research into practical kitchen-table routines.
+
+---
+
+## How to add Concept #9+
+
+1. Append one typed `ResearchConcept` entry to `RESEARCH_CONCEPTS` in [`content/research/concepts.ts`](../content/research/concepts.ts), opening with `conclusion` and `whyItMattersToQuark` and linking real verified outbound `https://` sources.
+2. Link it from `CORE_DESIGN_PRINCIPLES` if it backs or revises a principle, and mirror the summary and links in this file (`docs/06-research-foundation.md`).
+3. Run `npm test` and `npm run typecheck` — `content/research/concepts.test.ts` validates links and schema integrity automatically, and Next.js statically generates `/research/<slug>`.

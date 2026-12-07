@@ -11,3 +11,4 @@ next-env.d.ts
 /scripts/family.local.json
 /scripts/family.test.json
 /.claude/worktrees/
+docs/reports/**/*.png

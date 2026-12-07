@@ -8,5 +8,9 @@ export const metadata: Metadata = {
 };
 
 export default function WallPage() {
-  return <KernelShell />;
+  return (
+    <div style={{ minHeight: "100vh", background: "#f4f0e6", color: "#1c221e" }}>
+      <KernelShell />
+    </div>
+  );
 }

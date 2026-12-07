@@ -1,210 +1,157 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { getAuditBySlug, RESEARCH_AUDITS } from "@/content/research/audits";
+import {
+  CORE_DESIGN_PRINCIPLES,
+  getConceptBySlug,
+  RESEARCH_CONCEPTS,
+} from "@/content/research/concepts";
 import { SiteChrome } from "../../site-chrome";
 import styles from "../../site.module.css";
 
-type AuditPageProps = {
+type ConceptPageProps = {
   params: Promise<{ slug: string }>;
 };
 
 export function generateStaticParams() {
-  return RESEARCH_AUDITS.map((audit) => ({ slug: audit.slug }));
+  return RESEARCH_CONCEPTS.map((concept) => ({ slug: concept.slug }));
 }
 
-export async function generateMetadata({ params }: AuditPageProps): Promise<Metadata> {
+export async function generateMetadata({ params }: ConceptPageProps): Promise<Metadata> {
   const { slug } = await params;
-  const audit = getAuditBySlug(slug);
-  if (!audit) {
-    return { title: "Audit Not Found" };
+  const concept = getConceptBySlug(slug);
+  if (!concept) {
+    return { title: "Concept Not Found" };
   }
   return {
-    title: `Audit ${audit.number}: ${audit.shortTitle}`,
-    description: audit.summary,
+    title: `${concept.title} — Research`,
+    description: concept.conclusion,
   };
 }
 
-export default async function ResearchAuditPage({ params }: AuditPageProps) {
+export default async function ResearchConceptPage({ params }: ConceptPageProps) {
   const { slug } = await params;
-  const audit = getAuditBySlug(slug);
-  if (!audit) {
+  const concept = getConceptBySlug(slug);
+  if (!concept) {
     notFound();
   }
 
-  const index = RESEARCH_AUDITS.findIndex((a) => a.slug === audit.slug);
-  const prevAudit = index > 0 ? RESEARCH_AUDITS[index - 1] : null;
-  const nextAudit = index < RESEARCH_AUDITS.length - 1 ? RESEARCH_AUDITS[index + 1] : null;
-  const isRefinement = audit.statusLabel.toLowerCase().includes("refine");
-  const citationMap = new Map(audit.citations.map((c) => [c.id, c]));
+  const index = RESEARCH_CONCEPTS.findIndex((c) => c.slug === concept.slug);
+  const prevConcept = index > 0 ? RESEARCH_CONCEPTS[index - 1] : null;
+  const nextConcept = index < RESEARCH_CONCEPTS.length - 1 ? RESEARCH_CONCEPTS[index + 1] : null;
+  const citationMap = new Map(concept.citations.map((c) => [c.id, c]));
+  const relatedPrinciples = CORE_DESIGN_PRINCIPLES.filter((p) =>
+    concept.principleNumbers.includes(p.number),
+  );
 
   return (
     <SiteChrome active="research">
       <p className={styles.breadcrumb}>
-        <Link href="/research">← All research audits</Link>
+        <Link href="/research">← Research &amp; Design Principles</Link>
       </p>
 
       <header>
-        <div className={styles.auditCardTop}>
-          <span className={styles.auditNumber}>Research Audit {audit.number}</span>
-          <span
-            className={`${styles.statusBadge} ${isRefinement ? styles.statusBadgeRefined : ""}`}
-          >
-            {audit.statusLabel}
-          </span>
-          <span className={styles.auditDate}>Audited {audit.dateAudited}</span>
-        </div>
+        <h1 className={styles.h1}>{concept.title}</h1>
+        <p className={styles.metaLine}>
+          Updated {concept.dateUpdated}
+          {concept.statusNote ? ` · ${concept.statusNote}` : ""}
+        </p>
 
-        <h1 className={styles.h1}>{audit.title}</h1>
-        <p className={styles.lead}>{audit.summary}</p>
-
-        <div className={`${styles.callout} ${isRefinement ? styles.calloutCaution : ""}`}>
-          <p className={styles.calloutLabel}>Audit verdict</p>
-          <p className={styles.calloutText}>{audit.verdictOneLine}</p>
+        <div className={styles.noticeBox}>
+          <p className={styles.conclusionLine}>
+            <strong>Conclusion:</strong> {concept.conclusion}
+          </p>
+          <p className={styles.noticeText}>
+            <strong>Why it matters to Quark:</strong> {concept.whyItMattersToQuark}
+          </p>
+          <div className={styles.conceptLinksInline}>
+            <span>Core Design Principles:</span>
+            {relatedPrinciples.map((p) => (
+              <Link key={p.number} href="/research#principles">
+                #{p.number} {p.title}
+              </Link>
+            ))}
+          </div>
         </div>
       </header>
 
-      <section className={`${styles.section} ${styles.prose}`} aria-labelledby="claim-heading">
-        <h2 id="claim-heading" className={styles.h2}>
-          1. The Claim &amp; Question
-        </h2>
-        <p>
-          <strong>{audit.claim.question}</strong>
-        </p>
-        {audit.claim.context.map((paragraph) => (
-          <p key={paragraph}>{paragraph}</p>
-        ))}
-      </section>
-
       <section className={`${styles.section} ${styles.prose}`} aria-labelledby="mechanism-heading">
         <h2 id="mechanism-heading" className={styles.h2}>
-          2. How the Cognitive Mechanism Works
+          How the mechanism works
         </h2>
-        <p>{audit.mechanism.intro}</p>
-        <div className={styles.pillarList}>
-          {audit.mechanism.pillars.map((pillar) => (
-            <article key={pillar.name} className={styles.pillar}>
-              <h3 className={styles.h3}>{pillar.name}</h3>
-              <p className={styles.pillarSummary}>{pillar.summary}</p>
-              <p className={styles.cardBody}>{pillar.detail}</p>
-            </article>
-          ))}
-        </div>
+        <p>{concept.mechanism}</p>
       </section>
 
-      <section className={`${styles.section} ${styles.prose}`} aria-labelledby="evidence-heading">
-        <h2 id="evidence-heading" className={styles.h2}>
-          3. What Peer-Reviewed Evidence Shows
+      <section className={`${styles.section} ${styles.prose}`} aria-labelledby="findings-heading">
+        <h2 id="findings-heading" className={styles.h2}>
+          Key peer-reviewed findings
         </h2>
-        <p>{audit.evidence.intro}</p>
-        <div className={styles.evidenceList}>
-          {audit.evidence.findings.map((finding) => (
-            <article key={finding.label} className={styles.evidenceItem}>
-              <h3 className={styles.h3}>{finding.label}</h3>
-              <p className={styles.cardBody}>{finding.detail}</p>
-              <div className={styles.evidenceCitations}>
-                Sources:{" "}
-                {finding.citationIds.map((id) => {
-                  const cite = citationMap.get(id);
-                  if (!cite) return null;
-                  const shortAuthor = cite.authors.split(",")[0];
-                  return (
-                    <a key={id} href={`#ref-${id}`}>
-                      {shortAuthor} ({cite.year})
+        <ul className={styles.plainList}>
+          {concept.keyFindings.map((finding) => (
+            <li key={finding.label}>
+              <strong>{finding.label}:</strong> {finding.detail}{" "}
+              {finding.citationIds.map((id) => {
+                const cite = citationMap.get(id);
+                if (!cite) return null;
+                const firstAuthor = cite.authors.split(",")[0];
+                return (
+                  <span key={id}>
+                    {" "}
+                    <a href={cite.url} target="_blank" rel="noreferrer">
+                      [{firstAuthor} {cite.year} ↗]
                     </a>
-                  );
-                })}
-              </div>
-            </article>
+                  </span>
+                );
+              })}
+            </li>
           ))}
-        </div>
+        </ul>
       </section>
 
-      <section className={`${styles.section} ${styles.prose}`} aria-labelledby="tradeoffs-heading">
-        <h2 id="tradeoffs-heading" className={styles.h2}>
-          4. Pros, Cons &amp; Competing Biases
+      <section className={`${styles.section} ${styles.prose}`} aria-labelledby="caveats-heading">
+        <h2 id="caveats-heading" className={styles.h2}>
+          Caveats, limits &amp; competing views
         </h2>
-        <div className={styles.tradeoffGrid}>
-          <div className={styles.tradeoffBox}>
-            <h3 className={styles.h3}>What holds up</h3>
-            <ul>
-              {audit.tradeoffs.pros.map((item) => (
-                <li key={item}>{item}</li>
-              ))}
-            </ul>
-          </div>
-          <div className={styles.tradeoffBox}>
-            <h3 className={styles.h3}>Cons &amp; real limits</h3>
-            <ul>
-              {audit.tradeoffs.consAndLimits.map((item) => (
-                <li key={item}>{item}</li>
-              ))}
-            </ul>
-          </div>
-          <div className={styles.tradeoffBox}>
-            <h3 className={styles.h3}>Competing biases</h3>
-            <ul>
-              {audit.tradeoffs.competingBiases.map((item) => (
-                <li key={item}>{item}</li>
-              ))}
-            </ul>
-          </div>
-        </div>
-      </section>
-
-      <section className={`${styles.section} ${styles.prose}`} aria-labelledby="design-heading">
-        <h2 id="design-heading" className={styles.h2}>
-          5. How This Shapes (or Changes) Quark&rsquo;s Design
-        </h2>
-        <div className={`${styles.callout} ${isRefinement ? styles.calloutCaution : ""}`}>
-          <p className={styles.calloutLabel}>Design consequence</p>
-          <p className={styles.calloutText}>{audit.designImpact.verdict}</p>
-        </div>
-
-        <div className={styles.pillarList}>
-          {audit.designImpact.changes.map((change) => (
-            <article key={change.title} className={styles.pillar}>
-              <h3 className={styles.h3}>{change.title}</h3>
-              <p className={styles.cardBody}>{change.detail}</p>
-            </article>
+        <ul className={styles.plainList}>
+          {concept.caveatsAndLimits.map((caveat) => (
+            <li key={caveat}>{caveat}</li>
           ))}
-        </div>
+        </ul>
       </section>
 
-      <section className={styles.section} aria-labelledby="citations-heading">
-        <h2 id="citations-heading" className={styles.h2}>
-          Peer-Reviewed References ({audit.citations.length})
+      <section className={`${styles.section} ${styles.prose}`} aria-labelledby="sources-heading">
+        <h2 id="sources-heading" className={styles.h2}>
+          Primary sources ({concept.citations.length})
         </h2>
         <ol className={styles.citationsList}>
-          {audit.citations.map((cite) => (
-            <li key={cite.id} id={`ref-${cite.id}`} className={styles.citationItem}>
+          {concept.citations.map((cite) => (
+            <li key={cite.id} className={styles.citationItem}>
               <strong>
                 {cite.authors} ({cite.year}).
               </strong>{" "}
-              {cite.title}. <span className={styles.citationVenue}>{cite.venue}.</span>
-              <p className={styles.citationNote}>{cite.effectOrFinding}</p>
+              <a href={cite.url} target="_blank" rel="noreferrer">
+                {cite.title} [{cite.linkLabel} ↗]
+              </a>
+              . <span className={styles.citationVenue}>{cite.venue}.</span>
+              <p className={styles.citationFinding}>{cite.finding}</p>
             </li>
           ))}
         </ol>
       </section>
 
-      <nav className={styles.auditPager} aria-label="Adjacent research audits">
+      <nav className={styles.pager} aria-label="Adjacent research concepts">
         <div>
-          {prevAudit ? (
-            <Link href={`/research/${prevAudit.slug}`}>
-              ← Audit {prevAudit.number}: {prevAudit.shortTitle}
-            </Link>
+          {prevConcept ? (
+            <Link href={`/research/${prevConcept.slug}`}>← {prevConcept.title}</Link>
           ) : (
-            <Link href="/research">← Back to all research audits</Link>
+            <Link href="/research">← All principles &amp; concepts</Link>
           )}
         </div>
         <div>
-          {nextAudit ? (
-            <Link href={`/research/${nextAudit.slug}`}>
-              Audit {nextAudit.number}: {nextAudit.shortTitle} →
-            </Link>
+          {nextConcept ? (
+            <Link href={`/research/${nextConcept.slug}`}>{nextConcept.title} →</Link>
           ) : (
-            <Link href="/research">Back to Open Questions Queue →</Link>
+            <Link href="/research">Back to Research index →</Link>
           )}
         </div>
       </nav>

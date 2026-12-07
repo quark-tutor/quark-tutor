@@ -22,7 +22,7 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
-      <body style={{ margin: 0, background: "#f4f0e6", color: "#1c221e", WebkitFontSmoothing: "antialiased" }}>
+      <body style={{ margin: 0, background: "#ffffff", color: "#202122", WebkitFontSmoothing: "antialiased" }}>
         {children}
       </body>
     </html>

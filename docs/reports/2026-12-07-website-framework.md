@@ -115,3 +115,98 @@ reply go to take all of these
 
 ### First touch — your turn
 Open `http://localhost:3000/` (and click through `/research`, both audits, and `/wall`), use it for five minutes, and say what feels wrong, surprising, or worth adjusting in tone, framing, or layout before final polish and Stop 3 (*Your look*). Reply `go` if the direction looks right as-is.
+
+---
+
+## Stop 3 — Your look (ready for Brandon's look → the plate)
+
+**Recorded:** 7 December 2026 (`11:11 -10:00`, ~2.8 hours since `go` on an 8-hour slice)
+**Local preview:** `http://localhost:3000/` (`npm run dev` running cleanly)
+**Local verification screenshots (gitignored, not committed):** `docs/reports/2026-12-07-website-framework/` (`home.png`, `home-lower.png`, `research-principles.png`, `research-concepts.png`, `concept-worked-examples.png`, `beliefs.png`, `wall-overview.png`, `wall-open-cartridge.png`)
+
+### Couldn't check
+- **Physical mobile/iPad pinch-to-zoom gesture:** Verified `<meta name="viewport" content="width=device-width, initial-scale=1">` in the rendered DOM (no `user-scalable=no` or `maximum-scale=1`), but could not perform a real touchscreen pinch-zoom gesture on an iPad/phone.
+- **Live paid Google Cloud / Groq API calls:** Intentionally did not invoke live paid cloud TTS/STT APIs in tests or browser checks; the production cost guard (`NODE_ENV === "production"` returning HTTP `503` unless `QUARK_ALLOW_PUBLIC_CLOUD_SPEECH=1`, while serving cached MP3s at \$0) is verified by automated Vitest unit and route tests (`kernel/speech/cost-guard.test.ts`).
+- **Live Vercel deployment and GoDaddy DNS (`quarktutor.org`):** Out of scope for this slice (tracked as the next slice on `docs/board.md`).
+- **JS `getComputedStyle` inspection in the browser sandbox:** The sandboxed browser tool does not allow `page.evaluate`, so `#ffffff` / `#202122` / `#3366cc` and `/wall`'s `#f4f0e6` colors were verified directly from the served CSS module and inspected visual screenshots.
+
+### What was done (including Stop 2 revisions)
+1. **Crisp Wikipedia-style public theme (`app/site.module.css`, `app/layout.tsx`, `app/site-chrome.tsx`, `app/wall/page.tsx`):**
+   - Replaced the beige/forest-green blog look on public pages (`/`, `/research`, `/research/[slug]`, `/beliefs`) with crisp `#ffffff` white background, `#202122` ink, light gray `#eaecf0` / `#c8ccd1` / `#a2a9b1` structural borders, `#f8f9fa` info panels, `#3366cc` link blue, and a wider `1080px` information-first layout.
+   - Left `/wall`'s distraction-free kid screen visually untouched on its `#f4f0e6` paper background.
+   - Added `docs/reports/**/*.png` to `.gitignore` and untracked all binary PNGs from git (`git ls-files "*.png"` is empty).
+2. **Home page `/` rewritten (`app/page.tsx`):**
+   - Wikipedia-cadence welcome box: `"Welcome to Quark,"` with subline `"the open-source tutor anyone can train."` and a positive lead framing Quark as an open-source, zero-profit tutor grounded in cognitive science and built to honor parents' belief systems (MIT code + CC BY 4.0 shared curriculum).
+   - Replaced *"The problem"* with *"1. The opportunity"* (one-on-one & small-group tutoring efficacy over conventional classrooms and the opportunity to make open tutoring freely available at a fraction of the marginal cost).
+   - Retained Sections 2 (*Trusted Kernel + Sandboxed Cartridges + Open Commons*), 3 (*The Omakase lever*: Appetizer ~10–15%, Focused ~25–40%, Full Omakase up to ~80%), and 4 (*The honest 80% / 20% contract* including ~10–15% built today and the 20% off-screen).
+3. **Research flipped upside-down (`content/research/`, `app/research/`, `docs/06-research-foundation.md`):**
+   - `/research` now opens directly with Quark's **8 Core Design Principles** (*1. Minimalist kid screens* through *8. Respect the 80% / 20% off-screen split*), framed plainly as how we believe children learn effectively until better evidence proves otherwise.
+   - Replaced the two long essays with **8 individual, conclusions-first concept entries** (*Working Memory & Cognitive Load*, *Crystallized Intelligence*, *Automaticity*, *Reading Rope & Background Knowledge*, *Zone of Proximal Development*, *Worked Examples & Secondary Knowledge*, *Guarded Practice vs. AI Crutches*, *Spaced Retrieval & External Benchmarks*), each opening with `Conclusion:` and `Why it matters to Quark:` and providing 24 verified clickable outbound DOI / NBER / Google Scholar links, plus the 4-item Open Questions Queue and dedicated statically generated `/research/[slug]` pages.
+   - Updated `docs/06-research-foundation.md` and `content/research/concepts.test.ts` to match.
+4. **Top-level `/beliefs` tab added (`app/beliefs/page.tsx`, `app/site-chrome.tsx`):**
+   - Top navigation updated to `Mission · Research · Beliefs · Wonder Wall · GitHub`.
+   - `/beliefs` explains why hidden worldviews break trust in education, states Quark's non-negotiable floor (Founding Rule #1: not a brainwashing engine — teaches how to think, never hides honest disagreement, never uses fear/shame/contempt), and details the 6 parent-authority safeguards (Belief Quiz, timing & perspective choices, equal co-guardian say, unilateral one-tap blackballs, disagreements defaulting to parent-led at home, and guardian review before anything reaches a child).
+5. **Production cloud-speech cost guard (`kernel/speech/cost-guard.ts`, `app/api/speech/*`, `kernel/speech/google-cloud.ts`):**
+   - Refuses uncached `/api/speech/say` and all `/api/speech/hear` requests in `NODE_ENV === "production"` with HTTP `503` (`PUBLIC_CLOUD_SPEECH_PAUSED`) unless `QUARK_ALLOW_PUBLIC_CLOUD_SPEECH=1` is set; serves already-cached MP3s at \$0 cost; keeps local `dev` / `dev:ipad` unchanged.
+
+### Code's checks
+
+1. **Automated tests, typecheck & production build**
+   - **Where:** Repo root (`phase-1-kernel`), clean local tree after Stop 2 revisions.
+   - **Do:** Run `npm test`, `npm run typecheck`, and `npm run build`.
+   - **See:** All Vitest suites green (including cloud-speech cost-guard unit/route tests and research principle/concept/URL integrity tests), `0` TypeScript errors, and all static/SSG/dynamic routes compiled cleanly.
+   - **Pass:** `npm test` passed `6/6` files (`20/20` tests in `366 ms`); `npm run typecheck` passed with `0` errors; `npm run build` compiled in `501 ms` and built `17/17` routes (`/`, `/beliefs`, `/research`, all 8 `/research/[slug]` SSG pages, `/wall`, and `/api/speech/*`).
+
+2. **Home page `/` layout, copy, navigation & zoomable viewport**
+   - **Where:** `http://localhost:3000/` at `1280x900` desktop viewport.
+   - **Do:** Open `/`, inspect `<meta name="viewport">`, top nav links, welcome box, Sections 1–4, console errors, and screenshots.
+   - **See:** White `#ffffff` background, `#202122` ink, `#3366cc` links, viewport `width=device-width, initial-scale=1`, nav `Mission · Research · Beliefs · Wonder Wall · GitHub`, heading `"Welcome to Quark,"` / `"the open-source tutor anyone can train."`, positive lead, `"1. The opportunity"`, Sections 2–4 intact, `0` console/page errors.
+   - **Pass:** All readings matched with `0` console/page errors. Local screenshots: `docs/reports/2026-12-07-website-framework/home.png` and `home-lower.png`.
+
+3. **Research index `/research` & concept pages `/research/[slug]`**
+   - **Where:** `http://localhost:3000/research`, `/research/worked-examples-secondary-knowledge`, and `/research/guarded-practice-vs-ai-crutches`.
+   - **Do:** Click `Research` from `/`, inspect the Core Design Principles table and all 8 concept entries, count clickable outbound `https://` links, and click through concept detail pages.
+   - **See:** `Core Design Principles (1–8)` at top of `/research`, all 8 concept entries below starting with `Conclusion:` and `Why it matters to Quark:`, clickable DOI/Scholar links, `Open Questions Queue` at bottom, and clean dedicated `/research/[slug]` pages with `0` errors.
+   - **Pass:** Verified all 8 principles, all 8 concept entries, `24` clickable outbound primary source links (`21` DOI + `3` Google Scholar), `5` primary sources on `Worked Examples & Secondary Knowledge`, `4` primary sources on `Guarded Practice vs. AI Crutches` (including Bastani et al. 2025 +48%/-17% and VanLehn 2011 `d = 0.76`/`0.79`), `0` console/page errors. Local screenshots: `research-principles.png`, `research-concepts.png`, `concept-worked-examples.png`.
+
+4. **Beliefs & Parent Authority `/beliefs`**
+   - **Where:** `http://localhost:3000/beliefs`.
+   - **Do:** Click `Beliefs` in the top navigation bar and inspect heading, sections, safeguards table, and console errors.
+   - **See:** White Wikipedia styling, `Beliefs & Parent Authority`, hidden-worldview section, Founding Rule #1 floor, all 6 parent-authority safeguards in table, `0` console/page errors.
+   - **Pass:** All 4 sections and all 6 safeguards verified with `0` console/page errors. Local screenshot: `beliefs.png`.
+
+5. **Wonder Wall preview `/wall` & open-Cartridge Rule 7 isolation**
+   - **Where:** `http://localhost:3000/wall` (overview and open `Look` Cartridge).
+   - **Do:** Click `Wonder Wall` in the top nav, verify `#f4f0e6` background, 6 tiles, and `← Quark Tutor` link on overview; click `Look` and inspect `<header>` and `<iframe>` inside the open Cartridge.
+   - **See:** `#f4f0e6` warm paper background untouched; 6 tiles + subtle `← Quark Tutor` on overview; inside open `Look` Cartridge, `<header>` has strictly `1` child button (`Back to wall`), `0` links, `0` nav elements, `0` sibling tiles, `<iframe sandbox="allow-scripts" title="Look">`, and outer voice/answer controls below.
+   - **Pass:** Verified exact DOM readings and visually inspected the open-Cartridge screenshot (`0` console/page errors). Local screenshots: `wall-overview.png`, `wall-open-cartridge.png`.
+
+6. **Public repository hygiene & hard boundary check**
+   - **Where:** Git index and working tree in `quark-tutor`.
+   - **Do:** Run `git ls-files "*.png"` and audit modified files for child names, secrets, or edits to `../quark`.
+   - **See:** Zero tracked PNGs, zero child names, zero secrets, and `../quark` completely untouched.
+   - **Pass:** `git ls-files "*.png"` returned empty; `.gitignore` ignores `docs/reports/**/*.png`; zero child names or secrets; `../quark` untouched.
+
+### Found, not built
+- `next dev` renders Next.js's small bottom-left `N` dev-mode indicator badge during local preview only (it does not appear in `npm run build` / production) — nothing breaks for users.
+
+### Your look
+
+**Estimated time:** ~8 minutes (under 10 minutes). Local preview is live at `http://localhost:3000/`.
+
+1. **Home page (`/`):** Open `http://localhost:3000/` (local reference: `docs/reports/2026-12-07-website-framework/home.png`) — read top to bottom: does the crisp white Wikipedia-style layout, `"Welcome to Quark, the open-source tutor anyone can train."` opening, *"1. The opportunity"* framing, Omakase appetite choices (10% to 80%), and honest 80% / 20% contract read right in your voice?
+   **Pass □ Fail □ — if fail, what you saw**
+
+2. **Research principles & conclusions-first index (`/research`):** Open `http://localhost:3000/research` (local reference: `docs/reports/2026-12-07-website-framework/research-principles.png`) — review the 8 Core Design Principles at the top and the conclusions-first concept entries below: is this scannable and genuinely useful for parents and contributors without feeling like a book report?
+   **Pass □ Fail □ — if fail, what you saw**
+
+3. **Demonstrate first / Hint / Test cold (`/research/worked-examples-secondary-knowledge` & `/research/guarded-practice-vs-ai-crutches`):** Open `http://localhost:3000/research/worked-examples-secondary-knowledge` and click next to `http://localhost:3000/research/guarded-practice-vs-ai-crutches` (local reference: `docs/reports/2026-12-07-website-framework/concept-worked-examples.png`) — do these capture why brand-new secondary skills need demonstration first, guided practice uses hints, and mastery requires cold delayed checks against outside benchmarks, with useful clickable sources?
+   **Pass □ Fail □ — if fail, what you saw**
+
+4. **Beliefs & Parent Authority (`/beliefs`):** Open `http://localhost:3000/beliefs` (local reference: `docs/reports/2026-12-07-website-framework/beliefs.png`) — does `/beliefs` plainly state why hidden worldviews break trust, set Quark's non-negotiable anti-brainwashing floor, and accurately explain the Belief Quiz, equal co-guardian say, unilateral blackballs, parent-led defaults, and guardian review?
+   **Pass □ Fail □ — if fail, what you saw**
+
+5. **Wonder Wall preview (`/wall`):** Open `http://localhost:3000/wall` (or click `Wonder Wall` from `/`, local reference: `docs/reports/2026-12-07-website-framework/wall-open-cartridge.png`) and click any tile — is the warm paper Wonder Wall untouched and the open Cartridge distraction-free (`Back to wall` only at top)?
+   **Pass □ Fail □ — if fail, what you saw**
+
+at the last stop, type `/wwc:close` to close and hold, or `/wwc:release` to close and release — either, typed clean, is your go for the look; name a failure without it.

@@ -6,11 +6,9 @@ export const REPO_URL = "https://github.com/quark-tutor/quark-tutor";
 
 export function SiteChrome({
   active,
-  wide = false,
   children,
 }: {
-  active: "home" | "research";
-  wide?: boolean;
+  active: "home" | "research" | "beliefs";
   children: ReactNode;
 }) {
   return (
@@ -35,8 +33,14 @@ export function SiteChrome({
             >
               Research
             </Link>
+            <Link
+              href="/beliefs"
+              className={`${styles.navLink} ${active === "beliefs" ? styles.navLinkActive : ""}`}
+            >
+              Beliefs
+            </Link>
             <Link href="/wall" className={styles.navLink}>
-              Wonder Wall preview
+              Wonder Wall
             </Link>
             <a href={REPO_URL} className={styles.navLink} target="_blank" rel="noreferrer">
               GitHub
@@ -45,7 +49,7 @@ export function SiteChrome({
         </header>
       </div>
 
-      <main className={`${styles.main} ${wide ? styles.mainWide : ""}`}>{children}</main>
+      <main className={styles.main}>{children}</main>
 
       <div className={styles.footerWrap}>
         <footer className={styles.footer}>
@@ -58,14 +62,15 @@ export function SiteChrome({
             <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">
               CC BY 4.0
             </a>
-            . No ads, no subscriptions, no child names on kid screens.
+            . Zero child names on kid screens.
           </div>
           <div className={styles.footerLinks}>
             <Link href="/">Mission</Link>
             <Link href="/research">Research</Link>
-            <Link href="/wall">Wonder Wall preview</Link>
+            <Link href="/beliefs">Beliefs</Link>
+            <Link href="/wall">Wonder Wall</Link>
             <a href={REPO_URL} target="_blank" rel="noreferrer">
-              Source on GitHub
+              GitHub
             </a>
           </div>
         </footer>
