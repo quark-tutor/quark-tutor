@@ -4,6 +4,12 @@ Every product, architecture, and workflow decision `quark-tutor` rests on, newes
 
 ---
 
+## 6 December 2026: Released to `main` (`9c191f6`)
+
+- **Released to `main`, 6 December 2026:** Clean baseline & GitHub repository setup (`docs/baseline-slice.md`, 3 commits fast-forwarded `8005c87..9c191f6` on `https://github.com/quark-tutor/quark-tutor`). Brandon typed `"go"` at Stop 1, `"/wwc:release"` at Stop 2, and `"go"` at the release stop.
+
+---
+
 ## 6 December 2026: Public repository from day one (`github.com/quark-tutor/quark-tutor`)
 
 - **Open for audit from the first commit:** `quark-tutor` is published publicly at `https://github.com/quark-tutor/quark-tutor` from day one under MIT + CC BY 4.0, with zero secrets and zero child names anywhere in the repository (Brandon, 6 Dec 2026: *"yes, our repo should be public from day 1. reverse engineering software is comically easy these days anyway and that way anyone can audit it whenever they like which makes everyone trust it more."*).

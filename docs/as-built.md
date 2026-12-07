@@ -6,7 +6,7 @@ What exists in `quark-tutor` right now, newest first. Updated at every `/wwc:clo
 
 ## 6 December 2026: Clean public baseline (`github.com/quark-tutor/quark-tutor`) and `phase-1-kernel`
 
-**Where it stands:** Public repository `https://github.com/quark-tutor/quark-tutor` is live. `main` holds the clean 43-file initial baseline at commit `8005c87` (unused spike scratch files `cartridges/demo-cartridges.ts` and `scripts/speech-smoke.mts` removed; `npm test`, `npm run typecheck`, and `npm run build` all passing; zero secrets, caches, certificates, or child names tracked). Working branch `phase-1-kernel` holds the WWC close records ready for fast-forward release to `main`. **No Supabase project or R2 bucket connected yet**, and **`../quark` (v1 live) completely untouched**. Next up: *Test/live Supabase & Cloudflare R2 storage plumbing*.
+**Where it stands:** `phase-1-kernel` was released to `main` on 6 December 2026 at commit `9c191f6` (`9c191f6f915cc4e44270100bd25c98bc414f1221`) on public repository `https://github.com/quark-tutor/quark-tutor` (clean 43-file baseline plus WWC close records; unused spike scratch files `cartridges/demo-cartridges.ts` and `scripts/speech-smoke.mts` removed; `npm test`, `npm run typecheck`, and `npm run build` passing; zero secrets, caches, certificates, or child names tracked). **No Supabase project or R2 bucket connected yet**, and **`../quark` (v1 live) completely untouched**. Next up: *Test/live Supabase & Cloudflare R2 storage plumbing*.
 
 ### What runs locally today (`npm run dev` / `npm run dev:ipad`)
 - **Architecture & schema specs (`docs/01`–`05`, `supabase/migrations/0001_kernel_foundation.sql`):**
