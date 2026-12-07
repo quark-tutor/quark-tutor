@@ -85,3 +85,33 @@
   - *On yes:* Screenshots are saved and committed with the report. (Say if you prefer them saved locally for review and left untracked instead.)
 
 reply go to take all of these
+
+---
+
+## Stop 2 — First touch: `/`, `/research`, and `/wall` running locally
+
+**Recorded:** 7 December 2026 (`08:30 -10:00`, ~10 minutes since `go` on an 8-hour slice)
+**Local preview:** `http://localhost:3000/` (`npm run dev` running cleanly)
+
+### What is built and verified so far
+- **Public home page (`/`):** Plain-spoken, zero-hype mission page on Quark's `#f4f0e6` paper palette covering the problem, Trusted Kernel + Sandboxed Cartridges + Open Commons, the Omakase appetite lever (*Appetizer ~10–15%*, *Focused "Wonder Wall + Salmon" ~25–40%*, *Full Omakase up to ~80%*), and the honest 80% / 20% contract (including where Quark sits today at ~10–15% and the non-negotiable 20% off-screen), with links to `/research`, `/wall`, and `https://github.com/quark-tutor/quark-tutor` (MIT + CC BY 4.0).
+- **Living `/research` framework (`content/research/`, `app/research/`, `docs/06-research-foundation.md`):**
+  - `/research` index showing the 5-part audit template, both completed audits, and the 4-item **Open Questions Queue**.
+  - `/research/building-useful-intelligence` (Audit 1: Crystallized Knowledge, Working Memory, Automaticity & ZPD — 13 peer-reviewed citations).
+  - `/research/demonstrate-hint-test` (Audit 2: *"Hint, Don't Tell"* Examined: When to Demonstrate First, When to Hint, and When to Test Cold — 9 peer-reviewed citations, directly refining how Rule #3 applies to brand-new secondary skills).
+  - Adding Audit #3+ requires appending one typed entry to `content/research/audits.ts` (and mirroring in `docs/06-research-foundation.md`) with zero layout changes.
+- **Wonder Wall moved to `/wall` (`app/wall/page.tsx`, `app/kernel-shell.tsx`):**
+  - All 6 tiles (`Look · Wonder · Listen · World · Story · Boat`), `?lab=1` hidden inspector, and on-device WebGPU STT preserved.
+  - Subtle `← Quark Tutor` link appears on the wall overview header only; inside an open Cartridge, `<header>` contains strictly one button (`Back to wall`) per Rule 7.
+  - Root `viewport` in `app/layout.tsx` now omits `maximumScale: 1` and `userScalable: false` so mobile/tablet visitors can pinch-to-zoom on `/` and `/research`.
+- **Production cloud-speech cost guard (`kernel/speech/cost-guard.ts`, `/api/speech/say`, `/api/speech/hear`, `/api/speech/status`):**
+  - In `NODE_ENV === "production"`, uncached `/api/speech/say` and all `/api/speech/hear` requests return HTTP `503` (`PUBLIC_CLOUD_SPEECH_PAUSED`) unless `QUARK_ALLOW_PUBLIC_CLOUD_SPEECH=1` is explicitly set; already-cached MP3s still serve at \$0 cost (`X-Speech-Cache: HIT`), and local `dev` / `dev:ipad` stays unchanged.
+- **Automated checks & browser verification:**
+  - `npm test`: PASS (`6` test files, `19/19` tests including 7 cost-guard/route tests and 2 research-registry integrity tests).
+  - `npm run typecheck`: PASS (`0` errors).
+  - `npm run build`: PASS (`10/10` static/SSG/dynamic routes built cleanly).
+  - Browser verification at `1280x900` (`http://localhost:3000`): `0` console/page errors across `/`, `/research`, `/research/building-useful-intelligence`, `/research/demonstrate-hint-test`, `/wall`, and an open `Wonder` Cartridge (`<meta name="viewport">` = `width=device-width, initial-scale=1`; open-Cartridge `<header>` = 1 child `Back to wall`, `navCount = 0`, `iframe sandbox="allow-scripts"`).
+  - Screenshots saved in `docs/reports/2026-12-07-website-framework/` (verified free of child names and secrets): `home.png`, `home-omakase.png`, `home-80-20.png`, `research-index.png`, `audit-1.png`, `audit-2.png`, `wall-overview.png`, `wall-open-cartridge.png`.
+
+### First touch — your turn
+Open `http://localhost:3000/` (and click through `/research`, both audits, and `/wall`), use it for five minutes, and say what feels wrong, surprising, or worth adjusting in tone, framing, or layout before final polish and Stop 3 (*Your look*). Reply `go` if the direction looks right as-is.

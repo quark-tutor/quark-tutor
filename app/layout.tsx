@@ -1,8 +1,12 @@
 import type { Metadata, Viewport } from "next";
 
 export const metadata: Metadata = {
-  title: "Quark Tutor — Kernel & Voice Sandbox Spike",
-  description: "Trusted Kernel, null-origin Cartridge sandbox, Hawaiian IPA Read-Along, and On-Device WebGPU STT benchmark.",
+  title: {
+    default: "Quark Tutor — Open, Zero-Profit Tutoring Built for Parents",
+    template: "%s — Quark Tutor",
+  },
+  description:
+    "An open, zero-profit tutoring platform that works for parents: a small Trusted Kernel, hermetically sandboxed Educational Cartridges, and a shared Open Curriculum Commons.",
   appleWebApp: {
     capable: true,
     title: "Quark Tutor",
@@ -13,14 +17,14 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  maximumScale: 1,
-  userScalable: false,
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
-      <body style={{ margin: 0, background: "#f4f0e6", color: "#1c221e" }}>{children}</body>
+      <body style={{ margin: 0, background: "#f4f0e6", color: "#1c221e", WebkitFontSmoothing: "antialiased" }}>
+        {children}
+      </body>
     </html>
   );
 }

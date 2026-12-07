@@ -43,6 +43,20 @@
   color: #5c665f;
 }
 
+.homeLink {
+  font-size: 14px;
+  font-weight: 600;
+  color: #46534b;
+  text-decoration: none;
+  padding: 6px 10px;
+  border-radius: 8px;
+}
+
+.homeLink:hover {
+  color: #1f5c43;
+  background: #ebe5d6;
+}
+
 .tabs {
   display: flex;
   flex-wrap: wrap;

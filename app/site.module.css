@@ -1,0 +1,637 @@
+.page {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: #f4f0e6;
+  color: #1c221e;
+  font-family: Georgia, "Iowan Old Style", "Palatino Linotype", Cambria, "Times New Roman", serif;
+  line-height: 1.72;
+}
+
+.headerWrap {
+  border-bottom: 1px solid #d9d1c0;
+  background: #f7f4ec;
+}
+
+.header {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 16px 24px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+}
+
+.brand {
+  text-decoration: none;
+  color: #16231b;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.brandName {
+  font-family: Georgia, "Iowan Old Style", serif;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.brandTag {
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 12px;
+  color: #546058;
+  letter-spacing: 0.02em;
+}
+
+.nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 18px;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 15px;
+}
+
+.navLink {
+  color: #2f3b34;
+  text-decoration: none;
+  padding: 4px 2px;
+  border-bottom: 2px solid transparent;
+}
+
+.navLink:hover {
+  color: #1f5c43;
+  border-bottom-color: #93b3a3;
+}
+
+.navLinkActive {
+  color: #163e2d;
+  font-weight: 600;
+  border-bottom-color: #1f5c43;
+}
+
+.main {
+  flex: 1;
+  width: 100%;
+  max-width: 820px;
+  margin: 0 auto;
+  padding: 44px 24px 72px;
+  box-sizing: border-box;
+}
+
+.mainWide {
+  max-width: 920px;
+}
+
+.eyebrow {
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 13px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #1f5c43;
+  margin: 0 0 12px;
+}
+
+.h1 {
+  font-size: clamp(30px, 4.5vw, 42px);
+  line-height: 1.2;
+  letter-spacing: -0.015em;
+  color: #142019;
+  margin: 0 0 18px;
+  font-weight: 700;
+}
+
+.lead {
+  font-size: clamp(18px, 2.2vw, 21px);
+  line-height: 1.62;
+  color: #2d3831;
+  margin: 0 0 26px;
+}
+
+.metaLine {
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 14px;
+  color: #4f5b53;
+  margin: 0 0 28px;
+}
+
+.actionRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 22px;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+
+.primaryLink {
+  display: inline-block;
+  padding: 11px 18px;
+  border-radius: 10px;
+  background: #1f5c43;
+  border: 1px solid #1f5c43;
+  color: #ffffff;
+  font-size: 15px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.primaryLink:hover {
+  background: #184935;
+}
+
+.secondaryLink {
+  display: inline-block;
+  padding: 11px 18px;
+  border-radius: 10px;
+  background: #fffdf8;
+  border: 1px solid #c6beac;
+  color: #1f2b24;
+  font-size: 15px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.secondaryLink:hover {
+  border-color: #1f5c43;
+  color: #163e2d;
+}
+
+.section {
+  margin-top: 48px;
+  padding-top: 32px;
+  border-top: 1px solid #dbd3c2;
+}
+
+.h2 {
+  font-size: clamp(23px, 3vw, 28px);
+  line-height: 1.28;
+  color: #16231b;
+  margin: 0 0 14px;
+  font-weight: 700;
+}
+
+.h3 {
+  font-size: 19px;
+  line-height: 1.35;
+  color: #19281f;
+  margin: 0 0 8px;
+  font-weight: 700;
+}
+
+.prose p {
+  margin: 0 0 16px;
+  font-size: 17px;
+  color: #242e28;
+}
+
+.prose p:last-child {
+  margin-bottom: 0;
+}
+
+.prose a {
+  color: #1a543c;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+.prose a:hover {
+  color: #123c2b;
+}
+
+.callout {
+  background: #fbf9f3;
+  border: 1px solid #d7cfbe;
+  border-left: 4px solid #1f5c43;
+  border-radius: 10px;
+  padding: 18px 20px;
+  margin: 22px 0;
+}
+
+.calloutCaution {
+  border-left-color: #8c5a18;
+  background: #fdf9ef;
+}
+
+.calloutLabel {
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: #1f5c43;
+  margin: 0 0 6px;
+}
+
+.calloutCaution .calloutLabel {
+  color: #7c4d10;
+}
+
+.calloutText {
+  margin: 0;
+  font-size: 17px;
+  color: #1c2620;
+}
+
+.cardGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 16px;
+  margin: 22px 0;
+}
+
+.card {
+  background: #fffdf8;
+  border: 1px solid #d8d0bf;
+  border-radius: 12px;
+  padding: 20px;
+}
+
+.cardMeta {
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #1f5c43;
+  margin: 0 0 6px;
+}
+
+.cardTitle {
+  font-size: 19px;
+  line-height: 1.3;
+  color: #16231b;
+  margin: 0 0 8px;
+  font-weight: 700;
+}
+
+.cardBody {
+  margin: 0;
+  font-size: 15.5px;
+  line-height: 1.6;
+  color: #344039;
+}
+
+.splitBar {
+  display: flex;
+  width: 100%;
+  height: 18px;
+  border-radius: 999px;
+  overflow: hidden;
+  border: 1px solid #cfc6b3;
+  background: #efeadd;
+  margin: 18px 0 12px;
+}
+
+.splitToday {
+  width: 15%;
+  background: #1f5c43;
+}
+
+.splitGoal {
+  width: 65%;
+  background: #9cc0ae;
+}
+
+.splitOffscreen {
+  width: 20%;
+  background: #d9c39e;
+}
+
+.splitLegend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 20px;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 13.5px;
+  color: #39453e;
+  margin: 0 0 18px;
+}
+
+.legendItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.swatch {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  display: inline-block;
+  border: 1px solid rgba(22, 35, 27, 0.2);
+}
+
+.plainList {
+  margin: 14px 0 18px;
+  padding-left: 22px;
+}
+
+.plainList li {
+  margin-bottom: 10px;
+  font-size: 16.5px;
+  color: #242e28;
+}
+
+.plainList li strong {
+  color: #15211a;
+}
+
+.auditCard {
+  background: #fffdf8;
+  border: 1px solid #d5cdbc;
+  border-radius: 14px;
+  padding: 24px 26px;
+  margin: 20px 0;
+}
+
+.auditCardTop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-bottom: 10px;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 13px;
+}
+
+.auditNumber {
+  font-weight: 700;
+  color: #16231b;
+}
+
+.statusBadge {
+  display: inline-block;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: #e8f2ec;
+  border: 1px solid #b8d3c4;
+  color: #184935;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.statusBadgeRefined {
+  background: #f9efdc;
+  border-color: #dec493;
+  color: #70450e;
+}
+
+.auditDate {
+  color: #5b675f;
+}
+
+.auditTitle {
+  font-size: 22px;
+  line-height: 1.3;
+  margin: 0 0 10px;
+}
+
+.auditTitle a {
+  color: #15221a;
+  text-decoration: none;
+}
+
+.auditTitle a:hover {
+  color: #1f5c43;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.auditVerdict {
+  background: #f5f2e8;
+  border-radius: 8px;
+  padding: 12px 14px;
+  margin: 14px 0 16px;
+  font-size: 15.5px;
+  color: #1f2b24;
+}
+
+.readAuditLink {
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 15px;
+  font-weight: 600;
+  color: #1f5c43;
+  text-decoration: none;
+}
+
+.readAuditLink:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.breadcrumb {
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 14px;
+  margin: 0 0 18px;
+}
+
+.breadcrumb a {
+  color: #1f5c43;
+  text-decoration: none;
+  font-weight: 600;
+}
+
+.breadcrumb a:hover {
+  text-decoration: underline;
+}
+
+.pillarList {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin: 20px 0;
+}
+
+.pillar {
+  background: #fffdf8;
+  border: 1px solid #dcd4c3;
+  border-radius: 12px;
+  padding: 18px 20px;
+}
+
+.pillarSummary {
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 14.5px;
+  font-weight: 600;
+  color: #1f5c43;
+  margin: 0 0 8px;
+}
+
+.evidenceList {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin: 18px 0;
+}
+
+.evidenceItem {
+  background: #fbf9f3;
+  border: 1px solid #dcd4c3;
+  border-radius: 10px;
+  padding: 16px 18px;
+}
+
+.evidenceCitations {
+  margin-top: 8px;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 13px;
+  color: #4f5b53;
+}
+
+.evidenceCitations a {
+  color: #1f5c43;
+  text-decoration: none;
+  font-weight: 600;
+  margin-right: 10px;
+}
+
+.evidenceCitations a:hover {
+  text-decoration: underline;
+}
+
+.tradeoffGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 16px;
+  margin: 18px 0;
+}
+
+.tradeoffBox {
+  background: #fffdf8;
+  border: 1px solid #d8d0bf;
+  border-radius: 12px;
+  padding: 18px;
+}
+
+.tradeoffBox ul {
+  margin: 10px 0 0;
+  padding-left: 18px;
+}
+
+.tradeoffBox li {
+  font-size: 15px;
+  line-height: 1.58;
+  margin-bottom: 8px;
+  color: #2b352f;
+}
+
+.citationsList {
+  list-style: none;
+  padding: 0;
+  margin: 16px 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.citationItem {
+  background: #fffdf8;
+  border: 1px solid #dfd8c8;
+  border-radius: 10px;
+  padding: 14px 16px;
+  font-size: 15px;
+  line-height: 1.58;
+}
+
+.citationVenue {
+  color: #4f5b53;
+  font-style: italic;
+}
+
+.citationNote {
+  margin: 6px 0 0;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 13.5px;
+  color: #3c4841;
+}
+
+.queueItem {
+  background: #fbf9f3;
+  border: 1px dashed #c8bfa9;
+  border-radius: 12px;
+  padding: 18px 20px;
+  margin: 14px 0;
+}
+
+.queueWhy {
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 14px;
+  color: #46534b;
+  margin: 8px 0 0;
+}
+
+.auditPager {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 40px;
+  padding-top: 24px;
+  border-top: 1px solid #d9d1c0;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 15px;
+}
+
+.auditPager a {
+  color: #1f5c43;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.auditPager a:hover {
+  text-decoration: underline;
+}
+
+.footerWrap {
+  border-top: 1px solid #d9d1c0;
+  background: #efeadd;
+  margin-top: auto;
+}
+
+.footer {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 24px;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: #4a564f;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 12px 24px;
+}
+
+.footer a {
+  color: #1c533c;
+  text-decoration: none;
+  font-weight: 600;
+}
+
+.footer a:hover {
+  text-decoration: underline;
+}
+
+.footerLinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+
+@media (max-width: 640px) {
+  .header {
+    padding: 14px 18px;
+  }
+
+  .main {
+    padding: 32px 18px 56px;
+  }
+
+  .auditCard {
+    padding: 20px 18px;
+  }
+}

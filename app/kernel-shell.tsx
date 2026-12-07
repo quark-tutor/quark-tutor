@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { WALL_CARTRIDGES } from "@/cartridges/wall-cartridges";
 import { composeDailyWall } from "@/kernel/planner/wall-composer";
@@ -70,7 +71,13 @@ export function KernelShell() {
     boat: true,
   });
   const [showLab, setShowLab] = useState<boolean>(false);
-  const [speechStatus, setSpeechStatus] = useState<{ googleConfigured: boolean; groqConfigured: boolean; tutorVoice: string }>({
+  const [speechStatus, setSpeechStatus] = useState<{
+    cloudSpeechAllowed: boolean;
+    googleConfigured: boolean;
+    groqConfigured: boolean;
+    tutorVoice: string;
+  }>({
+    cloudSpeechAllowed: true,
     googleConfigured: false,
     groqConfigured: false,
     tutorVoice: "en-US-Chirp3-HD-Sulafat",
@@ -375,7 +382,11 @@ export function KernelShell() {
     audio.onended = () => stopReadAlong();
     audio.onerror = () => {
       stopReadAlong();
-      setNotice("Read aloud could not load audio—check GOOGLE_APPLICATION_CREDENTIALS in .env.local.");
+      setNotice(
+        !speechStatus.cloudSpeechAllowed
+          ? "Cloud read-aloud is paused on this public preview to keep costs zero. On-device Hold-to-Talk still works in your browser."
+          : "Read aloud could not load audio—check your local Google Cloud speech credentials.",
+      );
     };
 
     // Must execute synchronously inside the click handler so iPad Safari unlocks audio playback!
@@ -516,24 +527,34 @@ export function KernelShell() {
       {
         engine: "Whisper Large V3 Turbo",
         location: "Cloud Fallback (Groq)",
-        transcript: speechStatus.groqConfigured ? "Running..." : "Set GROQ_API_KEY in .env.local",
+        transcript: !speechStatus.cloudSpeechAllowed
+          ? "Paused on public preview"
+          : speechStatus.groqConfigured
+            ? "Running..."
+            : "Set GROQ_API_KEY in .env.local",
         latencyMs: null,
         cost100kKidsPerMonth: "$3,350",
-        status: speechStatus.groqConfigured ? "running" : "skipped",
+        status: speechStatus.cloudSpeechAllowed && speechStatus.groqConfigured ? "running" : "skipped",
       },
       {
         engine: "Google Chirp 3 (v1)",
         location: "Cloud Baseline (Google)",
-        transcript: speechStatus.googleConfigured ? "Running..." : "Set GOOGLE_APPLICATION_CREDENTIALS",
+        transcript: !speechStatus.cloudSpeechAllowed
+          ? "Paused on public preview"
+          : speechStatus.googleConfigured
+            ? "Running..."
+            : "Set GOOGLE_APPLICATION_CREDENTIALS",
         latencyMs: null,
         cost100kKidsPerMonth: "$80,000",
-        status: speechStatus.googleConfigured ? "running" : "skipped",
+        status: speechStatus.cloudSpeechAllowed && speechStatus.googleConfigured ? "running" : "skipped",
       },
     ]);
 
     // Run on-device sequentially so they don't fight over the iPad's GPU at the exact same millisecond, while cloud runs in parallel:
-    const cloudWhisperPromise = speechStatus.groqConfigured ? runCloudStt("whisper-turbo", int16Buffer) : Promise.resolve(null);
-    const cloudGooglePromise = speechStatus.googleConfigured ? runCloudStt("google-chirp3", int16Buffer) : Promise.resolve(null);
+    const cloudWhisperPromise =
+      speechStatus.cloudSpeechAllowed && speechStatus.groqConfigured ? runCloudStt("whisper-turbo", int16Buffer) : Promise.resolve(null);
+    const cloudGooglePromise =
+      speechStatus.cloudSpeechAllowed && speechStatus.googleConfigured ? runCloudStt("google-chirp3", int16Buffer) : Promise.resolve(null);
 
     const moonshine = await runOnDeviceWorker("moonshine-base", float32);
     const whisperLocal = await runOnDeviceWorker("whisper-base", float32);
@@ -613,6 +634,9 @@ export function KernelShell() {
         <section aria-label="Today's Wonder Wall">
           <header className={styles.topbar}>
             <span className={styles.brandTitle}>Wonder Wall</span>
+            <Link href="/" className={styles.homeLink}>
+              ← Quark Tutor
+            </Link>
           </header>
           <div className={styles.wallGrid}>
             {dailyWall.map((tile) => {
@@ -766,8 +790,21 @@ export function KernelShell() {
 
           <p style={{ fontSize: "13px", color: "#4e5851", margin: "8px 0" }}>
             On-Device Worker: <strong>{workerStatus}</strong> &bull; Sulafat TTS:{" "}
-            <strong>{speechStatus.googleConfigured ? "Connected" : "Not set (.env.local)"}</strong> &bull; Groq Whisper Fallback:{" "}
-            <strong>{speechStatus.groqConfigured ? "Connected" : "Not set (.env.local)"}</strong>
+            <strong>
+              {!speechStatus.cloudSpeechAllowed
+                ? "Paused (public preview)"
+                : speechStatus.googleConfigured
+                  ? "Connected"
+                  : "Not set (.env.local)"}
+            </strong>{" "}
+            &bull; Groq Whisper Fallback:{" "}
+            <strong>
+              {!speechStatus.cloudSpeechAllowed
+                ? "Paused (public preview)"
+                : speechStatus.groqConfigured
+                  ? "Connected"
+                  : "Not set (.env.local)"}
+            </strong>
           </p>
 
           <div style={{ display: "flex", gap: "16px", flexWrap: "wrap", alignItems: "center", fontSize: "13px", marginTop: "8px" }}>

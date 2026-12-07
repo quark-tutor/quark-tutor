@@ -76,20 +76,40 @@ export function speechCacheKey(voice: string, text: string, useHawaiianIpa: bool
   return createHash("sha256").update(payload).digest("hex");
 }
 
+export interface PhraseMp3Result {
+  mp3: Uint8Array;
+  cacheHit: boolean;
+  hash: string;
+  replacements: { word: string; ipa: string }[];
+}
+
+export function readCachedPhraseMp3(
+  text: string,
+  options: { voice?: string; useHawaiianIpa: boolean },
+): PhraseMp3Result | null {
+  const voice = options.voice ?? TUTOR_VOICE;
+  const hash = speechCacheKey(voice, text, options.useHawaiianIpa);
+  const filePath = join(CACHE_DIR, `${hash}.mp3`);
+  if (!existsSync(filePath)) {
+    return null;
+  }
+  const { replacements } = toSsmlWithHawaiianIpa(text);
+  return { mp3: new Uint8Array(readFileSync(filePath)), cacheHit: true, hash, replacements };
+}
+
 export async function synthesizePhraseMp3(
   text: string,
   options: { voice?: string; useHawaiianIpa: boolean },
-): Promise<{ mp3: Uint8Array; cacheHit: boolean; hash: string; replacements: { word: string; ipa: string }[] }> {
+): Promise<PhraseMp3Result> {
+  const cached = readCachedPhraseMp3(text, options);
+  if (cached) {
+    return cached;
+  }
+
   const voice = options.voice ?? TUTOR_VOICE;
   const hash = speechCacheKey(voice, text, options.useHawaiianIpa);
-  mkdirSync(CACHE_DIR, { recursive: true });
   const filePath = join(CACHE_DIR, `${hash}.mp3`);
-
   const { ssml, replacements } = toSsmlWithHawaiianIpa(text);
-
-  if (existsSync(filePath)) {
-    return { mp3: new Uint8Array(readFileSync(filePath)), cacheHit: true, hash, replacements };
-  }
 
   const languageCode = voice.split("-").slice(0, 2).join("-");
   const input = options.useHawaiianIpa && replacements.length > 0 ? { ssml } : { text: normalizeForVoice(text) };
@@ -101,7 +121,12 @@ export async function synthesizePhraseMp3(
   });
 
   const bytes = new Uint8Array(Buffer.from(reply.audioContent, "base64"));
-  writeFileSync(filePath, bytes);
+  try {
+    mkdirSync(CACHE_DIR, { recursive: true });
+    writeFileSync(filePath, bytes);
+  } catch {
+    // Ignore disk-cache write failures on read-only serverless filesystems.
+  }
   return { mp3: bytes, cacheHit: false, hash, replacements };
 }
 

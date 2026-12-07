@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { checkLiveCloudSpeechGuard } from "@/kernel/speech/cost-guard";
 import { hasGoogleCredentials, transcribeGoogleChirp3 } from "@/kernel/speech/google-cloud";
 import { hasGroqCredentials, transcribeWhisperTurbo } from "@/kernel/speech/whisper-cloud";
 
@@ -6,6 +7,11 @@ const MAX_PCM_BYTES = 16_000 * 2 * 30; // 30 seconds of 16 kHz 16-bit mono PCM
 const MIN_PCM_BYTES = 16_000 * 2 * 0.3; // 0.3 seconds minimum
 
 export async function POST(req: NextRequest) {
+  const guard = checkLiveCloudSpeechGuard();
+  if (!guard.allowed) {
+    return NextResponse.json({ error: guard.reason, code: guard.code }, { status: 503 });
+  }
+
   const provider = req.nextUrl.searchParams.get("provider") ?? "whisper-turbo";
   const buf = await req.arrayBuffer();
 
