@@ -4,6 +4,26 @@ Every product, architecture, and workflow decision `quark-tutor` rests on, newes
 
 ---
 
+## 7 December 2026: Living research audits, "demonstrate first, then hint, then test cold", and moving the preview to `/wall`
+
+- **Start `/research` as an extensible living audit framework with two initial audits:** Rather than waiting to audit every claim at once, launch the website framework with a structured `/research` section holding our first two peer-reviewed audits—**(1) How Minds Build Durable Capability** (Fluid vs. Crystallized Intelligence, Working Memory, Automaticity, and ZPD) and **(2) When to Demonstrate vs. When to Hint vs. When to Test Cold**—so additional audits drop straight into the framework as we examine them (Brandon, 7 Dec 2026: *"we don't need to audit all of our educational claims just yet. just a couple is enough to get the framework of the website up, and then we can add our audits as we do them"*).
+- **Refining Rule 3 ("Hints, never answers") with explicit demonstration first:** `"Hints, never answers"` applies during practice after a skill has been taught, not when introducing brand-new secondary knowledge. Sometimes demonstrating/modeling explicitly first is the right teaching method before asking questions and giving hints, followed by zero hints on mastery checks (Brandon, 7 Dec 2026: *"there are things like 'hint don't tell' which we've made core requirements but probably need a deeper dive. because as it turns out I don't think it's always true. sometimes demonstrate first is the appropriate teaching method, then we ask questions"*).
+- **Split website build from DNS cutover, and move Wonder Wall preview to `/wall`:** Make `/` the plain-spoken public home page, `/research` the living evidence framework, and `/wall` the interactive Wonder Wall preview (with unauthenticated cloud speech calls gated in production so public web visitors cannot run up an API bill), followed by a separate slice to connect Vercel and point `quarktutor.org`, `quark-tutor.org`, and `quark-ai.org`.
+
+---
+
+## 7 December 2026: Exploration vs. Rigorous Subject Cartridges, Omakase Dial, Standardized Benchmarks, and the Honest 80/20 Website
+
+- **Research-grounded, zero-hype public website (`quarktutor.org`):** Instead of commercial recurring-revenue hooks or fake scarcity, `quarktutor.org` will publish a rigorous, plain-English **Problem & Research** foundation auditing Quark's assumptions against peer-reviewed cognitive science—covering Fluid vs. Crystallized Intelligence (CHC theory), Working Memory & Cognitive Load (Baddeley / Sweller), Automaticity, the Zone of Proximal Development (Vygotsky / optimal challenge band), why unguarded AI harms learning as a crutch while guarded Socratic AI + unassisted retrieval builds durable skill (Bastani et al. 2025; Koedinger KLI; Dunlosky et al. 2013), and the honest pros and cons of different approaches.
+- **Wonder Wall vs. Subject Cartridges + the Omakase appetite lever:**
+  - **The Wonder Wall (`Look · Wonder · Listen · World · Story`)** is pure exploration to spark appetite for learning—no syllabus, no time limits, no pass/fail tests.
+  - **Rigorous Subject Cartridges (`Biology`, `American History`, `Fractions`, `Writing`, etc.)** teach thorough, cumulative sequences atop shared Cartridge engines (`Math`, `Reader`, `Write`, `Course`, `Keep`) with unassisted checks (`hints_used = 0`) and spaced delayed recall (`review_queue`).
+  - Parents set one **Omakase appetite lever** for how much they want the chef to bring: *Appetizer* (~10–15%: Wonder Wall curiosity), *Focused / "Wonder Wall + Salmon"* (~25–40%: Wonder Wall + chosen rigorous subjects), or *Full 12-Course Omakase* (~80%: full grade-level homeschool curriculum spine).
+- **External standardized benchmarks over self-grading:** Meaningful proof of understanding should rest on well-defined outside yardsticks—such as annual normed homeschool achievement standards (e.g., Iowa/SAT-10/MAP benchmarks used in states like Hawaiʻi at grades 3, 5, 8, and 10), public psychometric banks (NAEP/TIMSS), and later CLEP/AP—supported over time by dedicated, unhinted **Standardized Benchmark Cartridges** rather than self-flattering internal badges alone.
+- **Radical up-front honesty on the 80% / 20% contract:** State clearly to parents and contributors that research suggests a well-built AI tutor can carry up to **~80%** of a complete academic education (while being honest that Quark sits near ~10–15% today as the community builds out the 80%), that using Quark for 10–20% is completely welcome, and that reaching **100%** for full homeschooling and standardized exam readiness requires the **20% off-screen** (paper scratchwork & handwriting, physical chapter books, hands-on kitchen-table labs/art/music, and real human handoffs and community).
+
+---
+
 ## 6 December 2026: Released to `main` (`9c191f6`)
 
 - **Released to `main`, 6 December 2026:** Clean baseline & GitHub repository setup (`docs/baseline-slice.md`, 3 commits fast-forwarded `8005c87..9c191f6` on `https://github.com/quark-tutor/quark-tutor`). Brandon typed `"go"` at Stop 1, `"/wwc:release"` at Stop 2, and `"go"` at the release stop.
