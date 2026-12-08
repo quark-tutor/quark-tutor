@@ -146,3 +146,60 @@ Estimated time: **5 minutes** (production server is running now at `http://local
 4. **Distraction-free kid screen:** While any Cartridge is open on `http://localhost:3000/wall`, is the top bar still strictly `Back to wall` alone and is the voice bar clean (with the Hawaiian IPA engineering checkbox only inside `http://localhost:3000/wall?lab=1`)? **Pass □ Fail □ — if fail, what you saw**
 
 At the last stop, type `/wwc:close` to close and hold, or `/wwc:release` to close and release — either, typed clean, is your go for the look; name a failure without it.
+
+
+---
+
+# Stop 2 (Fix round 1): Your look
+
+**Date:** 7 December 2026
+**Commit:** `bc60aba` on `phase-1-kernel`
+**Live preview server running:** `http://localhost:3000/wall` (`npm run start`, `NODE_ENV=production`)
+
+## Couldn't check
+- **Remaining live browser clicks on `Listen`, `Look`, `Wonder`, `Story`, and `Boat` after `World` verified:** The `webview_browser` runner became permanently unresponsive (`webview_browser script request failed: OP_TIMEOUT`) after the first verifier opened a temporary `/api/speech/say` audio tab while checking `World`, and a second browser verifier hit the same wedged runtime (`webview_browser script request failed: OP_TIMEOUT` on every call including `return { ok: true }`). Before `OP_TIMEOUT`, the first verifier **did** verify live on `http://localhost:3000/wall` (`World` — *The Pont du Gard*, `0` console errors, local gitignored screenshot `docs/reports/2026-12-07-wall-showcase/world-read-along.png`) that `/api/speech/say` returned `206` (`Accept-Ranges: bytes`, `Content-Range: bytes 0-194591/194592`, `X-Speech-Cache: HIT`) and yellow Read-Along highlighting genuinely advanced across sentences `0 → 1 → 2` during playback. All remaining tiles' live HTTP `200`/`206` audio responses, cropped Bach WebP dimensions, iframe script syntax, and natural-phrasing answer matching were verified by script and Vitest; live interactive clicks on `Listen` (`Play a Clashing Tune`, click-to-zoom, clean clues) and the other tiles are covered by Brandon's checks 1–4 below.
+
+## What was done (Fix round 1)
+1. **Fixed frozen yellow Read-Along highlighting (`app/api/speech/say/route.ts`, `kernel/bridge/protocol.ts`, `cartridges/wall-cartridges.ts`, `app/kernel-shell.tsx`):**
+   - Added explicit `Content-Length`, `Accept-Ranges: bytes`, full HTTP `206 Partial Content` (`Content-Range`) byte-range handling, and `416` out-of-range responses to `/api/speech/say` so Chrome/Safari receive exact byte lengths and finite `audio.duration`.
+   - Added optional `phrases?: string[]` to `ReadableLine` (`protocol.ts`), emitted exact `[...L.phrases, L.question]` from Inquiry Cartridges and `[p0, p1]` from `Boat`, and updated `KernelShell` to use `lineObj.phrases` directly with `onloadedmetadata` / `ondurationchange` / `ontimeupdate` listeners, a `seekable.end(0)` fallback, sentence-pause weighting, and the end-of-track `findIndex === -1` guard.
+2. **Zoomed Bach's sheet music on `Listen` + click-to-zoom on all card images (`public/wall-media/listen-bach-canon.webp`, `cartridges/wall-cartridges.ts`):**
+   - Re-cropped Wikimedia Commons `File:Verschiedene Canones BWV 1087.JPG` (`2400×3700`) into a crisp wide landscape close-up (`1280×628`, `168 KB`) framing Bach's handwritten title, signature (*"von J. S. Bach"*), and opening Canons 1–6 across the full card width.
+   - Added click/tap-to-zoom (`#visual-zoom-btn`, `.visual-box.zoomed`, plus `Escape` key collapse and `"Click image to zoom"` / `"Click image to shrink"` caption cue) on every Inquiry Cartridge image without tearing down the image during Read-Along ticks.
+3. **Plain-English `Listen` Layer 2 with audible clash comparison + clean clue box (`cartridges/wall-cartridges.ts`, `scripts/build-wall-audio.mts`, `public/wall-audio/`):**
+   - Removed the misdirected status banner (`"Here's a clue to look closer."` / `"check the clue below"`) underneath `#clues`; revealing Clue 1 or Clue 2 now hides `#status-msg` so the clue box speaks for itself (keeping `#status-msg` only for `"Have a guess first..."`, `"That's it!..."`, parent handoff, and `Story` vocab chips).
+   - Rewrote `Listen` Layer 2 (*"Why Rounds Sound Good Together"*) in plain English with zero `"measure one / measure two / chord family"` jargon, added a second WebAudio button **`Play a Clashing Tune`** beside **`Play Two-Voice Round`** on Layer 2 (an ordinary C-major melody overlapped `0.9s` later so every overlapping pair clashes in minor/major seconds), updated `scripts/build-wall-audio.mts` to automatically prune orphan MP3s, and ran `npm run wall:audio` (synthesizing the `3` updated `Listen Layer 2` MP3 clips for `867` chars / `~$0.026` list rate and pruning the `3` old orphan clips — `42` files, `2,437.9 KB` total).
+4. **Forgiving `$0` static preview answer matcher (`kernel/bridge/protocol.ts`, `cartridges/wall-cartridges.ts`, `kernel/bridge/protocol.test.ts`, `cartridges/wall-showcase.test.ts`):**
+   - Upgraded `judgeByWordRule` with contraction expansion (`can't` → `cannot`, `don't` → `do not`, etc.), filler stop-word filtering (preserving negations), and light morphological stemming (`clashes`/`clashing` → `clash`, `folds` → `fold`, `pebbles` → `pebbl`, etc.) without substring false positives.
+   - Rebuilt `accepted` lists across all 11 Inquiry layers around concise keyword/concept groups and added automated tests covering natural human phrasings and wrong-answer rejections across every tile (`bc60aba`).
+
+## Code's checks (Fix round 1)
+
+1. **Automated tests, typecheck & production build**
+   - **Where:** Repo root (`phase-1-kernel` at `bc60aba`).
+   - **Do:** Run `npm test`, `npm run typecheck`, and `npm run build`.
+   - **See:** All 7 Vitest suites green (including `200`/`206`/`416` byte-range tests, Bach landscape aspect check, `vm.Script` syntax check across all 6 Cartridges, clean clue/jargon checks, and natural-phrasing + wrong-answer tests across all 11 Inquiry layers), `0` TypeScript errors, `17/17` routes built cleanly.
+   - **Pass:** `npm test` passed `7/7` files (`25/25` tests in `589 ms`); `npm run typecheck` passed (`0` errors); `npm run build` compiled in `352 ms` and generated `17/17` routes.
+
+2. **Live browser Read-Along progression (`World` — *The Pont du Gard*)**
+   - **Where:** `http://localhost:3000/wall` → `World` tile on rebuilt `npm run start` (`NODE_ENV=production`).
+   - **Do:** Click `World`, verify image render and Rule 7 chrome, click `Read it to me`, inspect `/api/speech/say` headers, and sample `.phrase.active` over time during playback.
+   - **See:** Pont du Gard rendered at `709 × 290 px` inside `<iframe title="World" sandbox="allow-scripts">`; `/api/speech/say` returned HTTP `206` (`Accept-Ranges: bytes`, `Content-Range: bytes 0-194591/194592`, `X-Speech-Cache: HIT`); `.phrase.active` advanced live from phrase `0` (`406 ms`) → phrase `1` (`13,073 ms`) → phrase `2` and returned cleanly to idle; `0` console errors; local gitignored screenshot inspected (`docs/reports/2026-12-07-wall-showcase/world-read-along.png`).
+   - **Pass:** Confirmed live in Chromium.
+
+3. **Live production server HTTP `200` + `206` byte-range & cropped media checks**
+   - **Where:** Running rebuilt `npm run start` at `http://localhost:3000`.
+   - **Do:** Fetch `/wall-media/listen-bach-canon.webp` and request all `42` showcase clips via `/api/speech/say` both without `Range` (`200`) and with `Range: bytes=0-1023` (`206`).
+   - **See:** `listen-bach-canon.webp` `200` `image/webp` (`172,058` bytes, visually verified `1280×628`); `42/42` HTTP `200` (`Accept-Ranges: bytes`, `X-Speech-Cache: HIT`) and `42/42` HTTP `206 Partial Content` (exact `Content-Range: bytes 0-1023/<total>`, exact `1,024` bytes).
+   - **Pass:** `42/42` `200` and `42/42` `206` passed cleanly.
+
+## Your look (Fix round 1)
+
+Estimated time: **5 minutes** (rebuilt production server is running now at `http://localhost:3000/wall`).
+
+1. **Advancing yellow Read-Along highlighting (`World` — *Pont du Gard* + any other card):** Open `http://localhost:3000/wall`, click `World` (or `Look` / `Wonder`), and click *"Read it to me"* — does the yellow highlight now advance smoothly sentence by sentence all the way into the question box as `Sulafat` reads? **Pass □ Fail □ — if fail, what you saw**
+2. **Bach close-up & click-to-zoom (`Listen` + any artwork card):** Open `Listen` on `http://localhost:3000/wall` — is Bach's handwritten title and opening music readable across the card width, and does clicking/tapping any card image smoothly toggle an enlarged zoomed view inside the card? **Pass □ Fail □ — if fail, what you saw**
+3. **Plain-English `Listen` Layer 2 (`Play a Clashing Tune`) & clean clues:** In `Listen` on `http://localhost:3000/wall`, submit one intentionally wrong guess to confirm Clue 1 appears cleanly with no confusing *"check the clue below"* box underneath it, then answer naturally (e.g. `"same tune starting later"`) and click *"Go deeper"* — do both *"Play Two-Voice Round"* and *"Play a Clashing Tune"* let you hear the contrast clearly, and does Layer 2 read in plain English with zero music-theory jargon? **Pass □ Fail □ — if fail, what you saw**
+4. **Forgiving natural answers (`Listen` Layer 2, `World`, `Wonder`, `Look`, `Story`, `Boat`):** Try answering naturally in your own words across a couple of cards (e.g. `"the notes clash and sound bad"` on `Listen` Layer 2, `"water can't flow uphill"` on `World`, `"so it folds up to fit in the rocket"` on `Wonder`) — does the `$0` preview matcher accept natural phrasing cleanly while still keeping top/voice chrome distraction-free? **Pass □ Fail □ — if fail, what you saw**
+
+At the last stop, type `/wwc:close` to close and hold, or `/wwc:release` to close and release — either, typed clean, is your go for the look; name a failure without it.
