@@ -16,12 +16,15 @@ import {
   type KernelToCartridgeMessage,
   type ReadableLine,
 } from "@/kernel/bridge/protocol";
-import { splitIntoPhrases, toSsmlWithHawaiianIpa } from "@/kernel/speech/pronunciation";
+import { toSsmlWithHawaiianIpa } from "@/kernel/speech/pronunciation";
 import type { OnDeviceModelKey } from "@/kernel/speech/webgpu-stt-worker";
 import styles from "./kernel.module.css";
 
 const SAMPLE_RATE = 16_000;
 const MAX_HOLD_MS = 30_000;
+const DEFAULT_FRAME_HEIGHT = 520;
+const MIN_FRAME_HEIGHT = 320;
+const MAX_FRAME_HEIGHT = 2_400;
 
 type SttEngineChoice = "moonshine-base" | "whisper-base" | "whisper-turbo" | "google-chirp3";
 
@@ -104,13 +107,13 @@ export function KernelShell() {
   const [lastInputMode, setLastInputMode] = useState<"talk" | "type">("type");
   const [notice, setNotice] = useState<string | null>(null);
   const [securityReport, setSecurityReport] = useState<string | null>(null);
+  const [frameHeight, setFrameHeight] = useState<number>(DEFAULT_FRAME_HEIGHT);
 
   // Read-Along state
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const readAbortRef = useRef<boolean>(false);
   const [readingState, setReadingState] = useState<"idle" | "loading" | "playing">("idle");
   const [useHawaiianIpa, setUseHawaiianIpa] = useState<boolean>(true);
-  const [activePhraseText, setActivePhraseText] = useState<string | null>(null);
 
   // Hold-to-Talk & On-Device WebGPU Worker state
   const workerRef = useRef<Worker | null>(null);
@@ -270,6 +273,12 @@ export function KernelShell() {
         }
       }
 
+      if (msg.type === "cartridge:resize") {
+        const clamped = Math.max(MIN_FRAME_HEIGHT, Math.min(MAX_FRAME_HEIGHT, Math.ceil(msg.payload.height)));
+        setFrameHeight(clamped);
+        return;
+      }
+
       if (msg.type === "cartridge:securityReport") {
         const r = msg.payload;
         setSecurityReport(
@@ -279,7 +288,10 @@ export function KernelShell() {
     }
 
     window.addEventListener("message", onMessage);
-    if (activeId) handleIframeLoad();
+    if (activeId) {
+      setFrameHeight(DEFAULT_FRAME_HEIGHT);
+      handleIframeLoad();
+    }
     return () => window.removeEventListener("message", onMessage);
   }, [activeId]);
 
@@ -319,8 +331,8 @@ export function KernelShell() {
     sendToCartridge({ type: "kernel:boot", payload: boot });
   }
 
-  // Synchronized Read-Along: single continuous MP3 started synchronously inside the tap gesture
-  // (matching Quark v1's iPad Safari audio unlock), with real-time phrase highlighting via ontimeupdate.
+  // Calm Read-Aloud: single continuous MP3 started synchronously inside the tap gesture
+  // (matching Quark v1's iPad Safari audio unlock), keeping the card text completely still like a printed page.
   function stopReadAlong() {
     readAbortRef.current = true;
     const a = audioRef.current;
@@ -334,8 +346,6 @@ export function KernelShell() {
       a.pause();
     }
     setReadingState("idle");
-    setActivePhraseText(null);
-    sendToCartridge({ type: "kernel:readProgress", payload: { lineId: selectedLineId, phraseIndex: -1, playing: false } });
   }
 
   function toggleReadAlong(customText?: string, customLineId?: string) {
@@ -347,25 +357,11 @@ export function KernelShell() {
     const lineId = customLineId ?? selectedLineId;
     const lineObj = lines.find((l) => l.id === lineId) ?? lines[0];
     const fullText = (customText ?? lineObj?.text ?? "").trim();
-    const phrases =
-      !customText && lineObj?.phrases && lineObj.phrases.length > 0
-        ? lineObj.phrases
-        : splitIntoPhrases(fullText);
     const audio = audioRef.current;
-    if (phrases.length === 0 || !audio) return;
+    if (!fullText || !audio) return;
 
     readAbortRef.current = false;
     setNotice(null);
-
-    // Compute cumulative character weights (+ brief breath pause per sentence) so highlighting tracks Sulafat smoothly.
-    const PAUSE_WEIGHT = 10;
-    const totalWeight = phrases.reduce((sum, p) => sum + p.length + PAUSE_WEIGHT, 0) || 1;
-    const cumulativeEnds: number[] = [];
-    let acc = 0;
-    for (const p of phrases) {
-      acc += p.length + PAUSE_WEIGHT;
-      cumulativeEnds.push(acc / totalWeight);
-    }
 
     const url = `/api/speech/say?text=${encodeURIComponent(fullText)}&ipa=${useHawaiianIpa ? "1" : "0"}`;
     if (audio.getAttribute("src") !== url) {
@@ -375,34 +371,12 @@ export function KernelShell() {
     }
 
     setReadingState("loading");
-    setActivePhraseText(phrases[0]);
-    sendToCartridge({ type: "kernel:readProgress", payload: { lineId, phraseIndex: 0, playing: true } });
-
-    const syncPhraseHighlight = () => {
-      if (readAbortRef.current) return;
-      const dur =
-        Number.isFinite(audio.duration) && audio.duration > 0
-          ? audio.duration
-          : audio.seekable.length > 0 && Number.isFinite(audio.seekable.end(0)) && audio.seekable.end(0) > 0
-            ? audio.seekable.end(0)
-            : 0;
-      if (!dur) return;
-      const ratio = Math.min(1, Math.max(0, audio.currentTime / dur));
-      const foundIdx = cumulativeEnds.findIndex((end) => ratio <= end);
-      const idx = foundIdx === -1 ? phrases.length - 1 : foundIdx;
-      setActivePhraseText(phrases[idx]);
-      sendToCartridge({ type: "kernel:readProgress", payload: { lineId, phraseIndex: idx, playing: true } });
-    };
 
     audio.onplaying = () => {
       if (!readAbortRef.current) {
         setReadingState("playing");
-        syncPhraseHighlight();
       }
     };
-    audio.onloadedmetadata = syncPhraseHighlight;
-    audio.ondurationchange = syncPhraseHighlight;
-    audio.ontimeupdate = syncPhraseHighlight;
     audio.onended = () => stopReadAlong();
     audio.onerror = () => {
       stopReadAlong();
@@ -710,6 +684,7 @@ export function KernelShell() {
               srcDoc={injectMediaOriginCsp(activeCartridge.srcDoc, mediaOrigin)}
               onLoad={handleIframeLoad}
               className={styles.sandboxFrame}
+              style={{ height: `${frameHeight}px` }}
             />
           </div>
 

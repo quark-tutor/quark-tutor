@@ -1,7 +1,8 @@
 .shell {
-  max-width: 960px;
+  width: 100%;
+  max-width: 1200px;
   margin: 0 auto;
-  padding: 16px;
+  padding: 16px 20px;
   font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 }
 
@@ -144,7 +145,7 @@
 
 .sandboxFrame {
   width: 100%;
-  height: 580px;
+  min-height: 320px;
   border: none;
   display: block;
   background: #faf7f0;

@@ -66,7 +66,11 @@ describe("Wonder Wall preview showcase — public-domain media, CSP lock, forgiv
     expect((bachMeta.width ?? 0) / (bachMeta.height ?? 1)).toBeGreaterThan(1.5);
   });
 
-  it("uses clean English, valid embedded scripts, click-to-zoom, exact phrases, clean clues, and plain-English Listen Layer 2", () => {
+  it("uses clean English, valid embedded scripts, calm unhighlighted reading, large images with click-to-zoom, ResizeObserver auto-sizing, clean clues, and plain-English Listen Layer 2", () => {
+    const shellCss = readFileSync(join(process.cwd(), "app", "kernel.module.css"), "utf8");
+    expect(shellCss).toContain("max-width: 1200px;");
+    expect(shellCss).not.toMatch(/\.sandboxFrame\s*\{[^}]*height:\s*580px/);
+
     for (const c of WALL_CARTRIDGES) {
       expect(c.tagline).not.toMatch(HAWAIIAN_RE);
       expect(c.srcDoc).not.toMatch(HAWAIIAN_RE);
@@ -75,11 +79,17 @@ describe("Wonder Wall preview showcase — public-domain media, CSP lock, forgiv
       expect(scriptMatch, `${c.id} must have embedded script`).toBeTruthy();
       expect(() => new vm.Script(scriptMatch![1], { filename: `${c.id}.srcdoc.js` })).not.toThrow();
 
-      // Exact phrases array passed in ReadableLine
+      // Exact phrases array passed in ReadableLine, auto-resize bridge wired, and ZERO yellow highlighting
       expect(c.srcDoc).toContain("phrases:");
+      expect(c.srcDoc).toContain("cartridge:resize");
+      expect(c.srcDoc).toContain("ResizeObserver");
+      expect(c.srcDoc).not.toContain("#ffe58f");
+      expect(c.srcDoc).not.toContain(".phrase.active");
 
       if (!c.unit) continue;
-      // Click-to-zoom toggle and no redundant clue-below status banner
+      // Large default image sizing (not 290px thumbnails), click-to-zoom toggle, and no redundant clue-below status banner
+      expect(c.srcDoc).toContain("max-height: 520px;");
+      expect(c.srcDoc).not.toContain("max-height: 290px;");
       expect(c.srcDoc).toContain("visual-zoom-btn");
       expect(c.srcDoc).not.toContain("check the clue below");
       expect(c.srcDoc).not.toContain("Here's a clue to look closer.");

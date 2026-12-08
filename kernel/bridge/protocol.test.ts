@@ -124,6 +124,10 @@ describe("Kernel <-> Cartridge wire contract", () => {
 
   it("validates incoming Cartridge postMessage shapes and word-rule fallback judge", () => {
     expect(isCartridgeMessage({ type: "cartridge:completeTile", payload: { reason: "done_today" } })).toBe(true);
+    expect(isCartridgeMessage({ type: "cartridge:resize", payload: { height: 740 } })).toBe(true);
+    expect(isCartridgeMessage({ type: "cartridge:resize", payload: { height: 0 } })).toBe(false);
+    expect(isCartridgeMessage({ type: "cartridge:resize", payload: { height: -10 } })).toBe(false);
+    expect(isCartridgeMessage({ type: "cartridge:resize", payload: { height: Number.POSITIVE_INFINITY } })).toBe(false);
     expect(isCartridgeMessage({ type: "cartridge:unknown", payload: {} })).toBe(false);
 
     expect(judgeByWordRule(["pāhoehoe", "smooth ropey lava"], "It is smooth ropey lava!")).toBe("right");

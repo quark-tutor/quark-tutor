@@ -136,6 +136,12 @@ export type CartridgeToKernelMessage =
       };
     }
   | {
+      type: "cartridge:resize";
+      payload: {
+        height: number;
+      };
+    }
+  | {
       type: "cartridge:securityReport";
       payload: {
         cookieBlocked: boolean;
@@ -199,6 +205,12 @@ export function isCartridgeMessage(data: unknown): data is CartridgeToKernelMess
       );
     case "cartridge:completeTile":
       return ["done_today", "handoff", "paused"].includes(String(data.payload.reason));
+    case "cartridge:resize":
+      return (
+        typeof data.payload.height === "number" &&
+        Number.isFinite(data.payload.height) &&
+        data.payload.height > 0
+      );
     case "cartridge:securityReport":
       return (
         typeof data.payload.cookieBlocked === "boolean" &&

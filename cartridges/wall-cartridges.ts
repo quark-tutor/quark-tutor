@@ -78,19 +78,22 @@ export function injectMediaOriginCsp(srcDoc: string, mediaOrigin: string | undef
 
 const BASE_CSS = `
   * { box-sizing: border-box; }
+  html, body {
+    overflow: hidden;
+  }
   body {
     margin: 0;
-    padding: 18px;
+    padding: 14px;
     font-family: Georgia, "Iowan Old Style", Charter, serif;
     background: #faf7f0;
     color: #1e2420;
-    line-height: 1.6;
+    line-height: 1.65;
   }
   .card {
     background: #ffffff;
     border: 1px solid #dfd8c8;
     border-radius: 14px;
-    padding: 20px;
+    padding: 18px 20px 20px 20px;
     box-shadow: 0 2px 8px rgba(31, 36, 33, 0.05);
   }
   .eyebrow {
@@ -101,10 +104,10 @@ const BASE_CSS = `
     color: #5c665f;
     margin-bottom: 6px;
   }
-  h2 { margin: 0 0 12px 0; font-size: 23px; color: #162019; }
+  h2 { margin: 0 0 12px 0; font-size: 24px; color: #162019; }
   .visual-box {
-    margin: 10px 0 14px 0;
-    padding: 10px;
+    margin: 8px 0 14px 0;
+    padding: 6px 6px 8px 6px;
     background: #f5f1e6;
     border: 1px solid #dfd7c5;
     border-radius: 10px;
@@ -133,13 +136,17 @@ const BASE_CSS = `
     display: block;
     margin: 0 auto;
     max-width: 100%;
-    max-height: 290px;
+    max-height: 520px;
     width: auto;
     height: auto;
     border-radius: 6px;
     object-fit: contain;
     background: #ede7d8;
-    transition: max-height 160ms ease;
+  }
+  @media (max-width: 720px) {
+    .visual-img {
+      max-height: 360px;
+    }
   }
   .visual-box.zoomed .visual-img {
     max-height: none;
@@ -147,6 +154,7 @@ const BASE_CSS = `
   }
   .visual-caption {
     margin-top: 8px;
+    padding: 0 6px;
     font-family: system-ui, -apple-system, sans-serif;
     font-size: 12px;
     line-height: 1.4;
@@ -162,15 +170,6 @@ const BASE_CSS = `
     flex-wrap: wrap;
     justify-content: center;
     gap: 10px;
-  }
-  .phrase {
-    transition: background-color 140ms ease;
-    border-radius: 4px;
-    padding: 1px 2px;
-  }
-  .phrase.active {
-    background: #ffe58f;
-    color: #111;
   }
   .question-box {
     margin-top: 14px;
@@ -257,6 +256,7 @@ function buildInquirySrcDoc(word: string, cartridgeId: string, unit: InquiryUnit
     let renderedMediaKey = "";
     let renderedAudioKey = "";
     let mediaZoomed = false;
+    let lastReportedHeight = 0;
     let state = {
       inRelated: false,
       layerIndex: 0,
@@ -338,6 +338,16 @@ function buildInquirySrcDoc(word: string, cartridgeId: string, unit: InquiryUnit
       return lines;
     }
 
+    function reportHeight() {
+      const card = document.querySelector(".card");
+      if (!card) return;
+      const h = Math.ceil(card.getBoundingClientRect().height + 28);
+      if (h > 0 && Math.abs(h - lastReportedHeight) >= 2) {
+        lastReportedHeight = h;
+        window.parent.postMessage({ type: "cartridge:resize", payload: { height: h } }, "*");
+      }
+    }
+
     function applyZoomUi() {
       const box = document.getElementById("visual-box");
       const btn = document.getElementById("visual-zoom-btn");
@@ -347,6 +357,7 @@ function buildInquirySrcDoc(word: string, cartridgeId: string, unit: InquiryUnit
       btn.setAttribute("aria-expanded", mediaZoomed ? "true" : "false");
       btn.setAttribute("aria-label", mediaZoomed ? "Shrink image back to card height" : "Zoom in on image");
       hint.textContent = mediaZoomed ? "Click image to shrink" : "Click image to zoom";
+      requestAnimationFrame(reportHeight);
     }
 
     function renderMediaIfChanged() {
@@ -383,6 +394,7 @@ function buildInquirySrcDoc(word: string, cartridgeId: string, unit: InquiryUnit
       img.alt = media.alt;
       img.referrerPolicy = "no-referrer";
       img.decoding = "async";
+      img.onload = () => reportHeight();
       zoomBtn.appendChild(img);
 
       const cap = document.createElement("figcaption");
@@ -433,7 +445,7 @@ function buildInquirySrcDoc(word: string, cartridgeId: string, unit: InquiryUnit
       aSlot.appendChild(bar);
     }
 
-    function render(activeLineId, activePhraseIdx) {
+    function render() {
       const layers = activeLayers();
       const L = layers[state.layerIndex];
       document.getElementById("title").textContent = L.title;
@@ -442,13 +454,7 @@ function buildInquirySrcDoc(word: string, cartridgeId: string, unit: InquiryUnit
       renderAudioIfChanged();
 
       const bodyEl = document.getElementById("body-text");
-      bodyEl.innerHTML = "";
-      L.phrases.forEach((p, idx) => {
-        const span = document.createElement("span");
-        span.className = "phrase" + (activeLineId === "card.read" && activePhraseIdx === idx ? " active" : "");
-        span.textContent = p + " ";
-        bodyEl.appendChild(span);
-      });
+      bodyEl.textContent = L.phrases.join(" ");
 
       const vocabEl = document.getElementById("vocab-slot");
       if (!state.inRelated && UNIT.vocabNotes && UNIT.vocabNotes.length > 0) {
@@ -466,7 +472,7 @@ function buildInquirySrcDoc(word: string, cartridgeId: string, unit: InquiryUnit
       }
 
       const qEl = document.getElementById("question-text");
-      qEl.className = "question-box phrase" + (activeLineId === "card.read" && activePhraseIdx === L.phrases.length ? " active" : "");
+      qEl.className = "question-box";
       qEl.textContent = L.question;
 
       const cluesEl = document.getElementById("clues");
@@ -511,6 +517,7 @@ function buildInquirySrcDoc(word: string, cartridgeId: string, unit: InquiryUnit
       } else {
         deeperEl.style.display = "none";
       }
+      requestAnimationFrame(reportHeight);
     }
 
     function chooseDeeper(branchToRelated) {
@@ -551,7 +558,7 @@ function buildInquirySrcDoc(word: string, cartridgeId: string, unit: InquiryUnit
     }
 
     function syncToKernel(isBoot) {
-      render(null, -1);
+      render();
       window.parent.postMessage({
         type: isBoot ? "cartridge:ready" : "cartridge:updateLines",
         payload: {
@@ -571,12 +578,14 @@ function buildInquirySrcDoc(word: string, cartridgeId: string, unit: InquiryUnit
       const s = document.getElementById("status-msg");
       s.style.display = "block";
       s.textContent = text;
+      requestAnimationFrame(reportHeight);
     }
 
     function hideStatus() {
       const s = document.getElementById("status-msg");
       s.style.display = "none";
       s.textContent = "";
+      requestAnimationFrame(reportHeight);
     }
 
     window.addEventListener("keydown", (ev) => {
@@ -592,6 +601,7 @@ function buildInquirySrcDoc(word: string, cartridgeId: string, unit: InquiryUnit
 
       if (msg.type === "kernel:boot") {
         booted = true;
+        lastReportedHeight = 0;
         revision = msg.payload.revision || 0;
         if (typeof msg.payload.mediaOrigin === "string") {
           mediaOrigin = msg.payload.mediaOrigin;
@@ -604,7 +614,8 @@ function buildInquirySrcDoc(word: string, cartridgeId: string, unit: InquiryUnit
       }
 
       if (msg.type === "kernel:readProgress") {
-        render(msg.payload.playing ? msg.payload.lineId : null, msg.payload.phraseIndex);
+        // Keep printed page completely still and calm while Sulafat reads aloud.
+        return;
       }
 
       if (msg.type === "kernel:childInput" && !state.layerCleared) {
@@ -687,7 +698,13 @@ function buildInquirySrcDoc(word: string, cartridgeId: string, unit: InquiryUnit
       }
     });
 
-    render(null, -1);
+    render();
+    if (typeof ResizeObserver !== "undefined") {
+      const ro = new ResizeObserver(() => reportHeight());
+      const cardEl = document.querySelector(".card");
+      if (cardEl) ro.observe(cardEl);
+    }
+    window.addEventListener("resize", reportHeight);
     function announceHello() {
       if (!booted) window.parent.postMessage({ type: "cartridge:hello", payload: {} }, "*");
     }
@@ -1189,11 +1206,20 @@ const BOAT_SRCDOC = `<!DOCTYPE html>
     const GOODS = ${BOAT_GOODS_JSON};
     let revision = 0;
     let booted = false;
+    let lastReportedHeight = 0;
     let state = { money: 24, selectedGood: "rope", crates: 4, countStep: 0, tradesDone: 0 };
     let openedAt = Date.now();
-    let activeReadPhrase = -1;
 
     function currentGood() { return GOODS.find((g) => g.id === state.selectedGood) || GOODS[0]; }
+    function reportHeight() {
+      const card = document.querySelector(".card");
+      if (!card) return;
+      const h = Math.ceil(card.getBoundingClientRect().height + 28);
+      if (h > 0 && Math.abs(h - lastReportedHeight) >= 2) {
+        lastReportedHeight = h;
+        window.parent.postMessage({ type: "cartridge:resize", payload: { height: h } }, "*");
+      }
+    }
     function readableLines() {
       const g = currentGood();
       const p0 = "Buy " + state.crates + " crates of " + g.name + " at $" + g.price + " each.";
@@ -1204,12 +1230,6 @@ const BOAT_SRCDOC = `<!DOCTYPE html>
         text: p0 + " " + p1,
         phrases: [p0, p1]
       }];
-    }
-    function updatePromptHighlight() {
-      const p0 = document.getElementById("boat-p0");
-      const p1 = document.getElementById("boat-p1");
-      if (p0) p0.className = "phrase" + (activeReadPhrase === 0 ? " active" : "");
-      if (p1) p1.className = "phrase" + (activeReadPhrase === 1 ? " active" : "");
     }
     function render() {
       document.getElementById("headline").textContent = "Your Trading Boat Has $" + state.money;
@@ -1235,9 +1255,9 @@ const BOAT_SRCDOC = `<!DOCTYPE html>
         '<label style="font-family:system-ui,sans-serif;font-size:14px;">Crates: <strong>' + state.crates + '</strong> </label>' +
         '<input type="range" min="2" max="' + g.maxCrates + '" value="' + state.crates + '" id="crate-slider" style="vertical-align:middle;width:180px;" />' +
         cratesHtml +
-        '<div class="question-box"><span id="boat-p0" class="phrase">Buy ' + state.crates + " crates of " + g.name + " at $" + g.price + ' each. </span><span id="boat-p1" class="phrase">Tell the trader what you owe.</span></div>';
+        '<div class="question-box">Buy ' + state.crates + " crates of " + g.name + " at $" + g.price + ' each. Tell the trader what you owe.</div>';
       document.getElementById("crate-slider").oninput = (e) => { state.crates = Number(e.target.value); state.countStep = 0; sync(false); };
-      updatePromptHighlight();
+      requestAnimationFrame(reportHeight);
     }
     function sync(isBoot) {
       render();
@@ -1259,20 +1279,20 @@ const BOAT_SRCDOC = `<!DOCTYPE html>
       for (const [w, v] of Object.entries(map)) if (cleaned.includes(w)) return v;
       return NaN;
     }
-    function showFeedback(t) { const el = document.getElementById("feedback"); el.style.display = "block"; el.textContent = t; }
+    function showFeedback(t) { const el = document.getElementById("feedback"); el.style.display = "block"; el.textContent = t; requestAnimationFrame(reportHeight); }
     window.addEventListener("message", (ev) => {
       const msg = ev.data;
       if (!msg || typeof msg.type !== "string") return;
       if (msg.type === "kernel:boot") {
         booted = true;
+        lastReportedHeight = 0;
         revision = msg.payload.revision || 0;
         if (msg.payload.state && typeof msg.payload.state.money === "number") state = { ...state, ...msg.payload.state };
         openedAt = Date.now();
         sync(true);
       }
       if (msg.type === "kernel:readProgress") {
-        activeReadPhrase = msg.payload.playing && msg.payload.lineId === "boat.trade" ? msg.payload.phraseIndex : -1;
-        updatePromptHighlight();
+        return;
       }
       if (msg.type === "kernel:childInput") {
         const g = currentGood();
@@ -1324,6 +1344,12 @@ const BOAT_SRCDOC = `<!DOCTYPE html>
       if (msg.type === "kernel:commitAck" && msg.payload.ok) revision = msg.payload.revision;
     });
     render();
+    if (typeof ResizeObserver !== "undefined") {
+      const ro = new ResizeObserver(() => reportHeight());
+      const cardEl = document.querySelector(".card");
+      if (cardEl) ro.observe(cardEl);
+    }
+    window.addEventListener("resize", reportHeight);
     function announceHello() { if (!booted) window.parent.postMessage({ type: "cartridge:hello", payload: {} }, "*"); }
     announceHello();
     const t = setInterval(() => { if (booted) clearInterval(t); else announceHello(); }, 150);
