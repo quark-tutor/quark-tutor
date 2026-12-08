@@ -2,7 +2,7 @@
 
 **An open, zero-profit tutoring platform that helps parents give their children a rich, challenging, personalized education at home—built on a small Trusted Kernel, hermetically sandboxed Educational Cartridges, and a shared Open Curriculum Commons.**
 
-- **Status (8 Dec 2026):** Public mission (`/`), conclusions-first research principles & concepts (`/research`), parent authority (`/beliefs`), and production cloud-speech cost guard are on `main` (`b019812`) at [github.com/quark-tutor/quark-tutor](https://github.com/quark-tutor/quark-tutor); upgraded Wonder Wall preview showcase (`/wall` with six public-domain/CC0 images, same-origin sandbox CSP, auto-sized cards, calm unhighlighted reading, and 42 pre-baked `$0`-runtime `Sulafat` MP3s) is closed on `phase-1-kernel` ready for release to `main`, followed by *Live Vercel deployment & domain redirects (`quarktutor.org`)* (`docs/as-built.md`).
+- **Status (8 Dec 2026):** Public mission (`/`), conclusions-first research principles & concepts (`/research`), parent authority (`/beliefs`), upgraded Wonder Wall preview showcase (`/wall` with six public-domain/CC0 images, same-origin sandbox CSP, auto-sized calm cards, and 42 pre-baked `$0`-runtime `Sulafat` MP3s), and production cloud-speech cost guard released to `main` (`b1d908f`) at [github.com/quark-tutor/quark-tutor](https://github.com/quark-tutor/quark-tutor); next slice on `phase-1-kernel` is *Live Vercel deployment & domain redirects (`quarktutor.org`)* (`docs/as-built.md`).
 - **Primary domain:** `quarktutor.org` (`quark-tutor.org` and `quark-ai.org` redirect via `301`)
 - **Code license:** [MIT](LICENSE)
 - **Documentation & shared curriculum license:** [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)

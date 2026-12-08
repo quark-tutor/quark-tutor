@@ -4,6 +4,12 @@ Every product, architecture, and workflow decision `quark-tutor` rests on, newes
 
 ---
 
+## 8 December 2026: Released to `main` (`b1d908f`)
+
+- **Released to `main`, 8 December 2026:** Wonder Wall preview showcase (`docs/wall-showcase-slice.md`, plus the prior release's records commit `31dd90a`, 9 commits fast-forwarded `b019812..b1d908f` on `https://github.com/quark-tutor/quark-tutor`). Brandon typed `"Go"` at Stop 1, directed Fix Rounds 1 & 2 from *Your look*, typed `"/wwc:release"` cleanly at Stop 2 (*Your look*, `04:51`), and typed `"go"` at the release stop (`05:00`).
+
+---
+
 ## 8 December 2026: Calm unhighlighted reading, wide museum-scale Wonder Wall layout, auto-sizing iframe, and forgiving preview matching
 
 - **Calm printed-page reading (replaces moving yellow Read-Along highlighting):** Following direct child feedback at *Your look* (7 Dec 2026) that moving `#ffe58f` yellow phrase highlighting during playback is distracting and unwanted, removed active-phrase yellow highlighting across all Cartridges so card text stays completely still and calm like a printed page while *"Read it to me"* / *"Stop"* plays `Sulafat` cleanly over HTTP `206` byte-range audio.
