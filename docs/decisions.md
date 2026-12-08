@@ -4,6 +4,13 @@ Every product, architecture, and workflow decision `quark-tutor` rests on, newes
 
 ---
 
+## 7 December 2026: Wonder Wall public showcase (`/wall`) — real public-domain art & technology images and pre-baked reading voice
+
+- **Showcase priceless art and human engineering with real images and real voice:** Before pointing `quarktutor.org` live, upgrade the `/wall` preview so visitors experience real public-domain museum art, photography, and classic book illustration (served from Quark's own origin inside the Cartridge sandbox with license attribution and zero third-party image requests) alongside pre-generated static `Sulafat` Read-Along audio (`public/wall-audio/`) at \$0 runtime API cost.
+- **Clean-English public sample cards (Hawaiian TTS tracked as its own bug):** Replace the `Wonder` Hawaiian lava card (and clear Hawaiian terms from the public `/wall` sample cards) so `Sulafat` pronounces every word on the public showcase cleanly, while tracking ʻŌlelo Hawaiʻi TTS pronunciation tuning separately in `docs/bugs.md` ahead of family changeover (Brandon, 7 Dec 2026: *"yes i agree 100% on your plan for giving the visitors the real pictures and real reading voices... Many of the greatest works of art, and many of humanities deepest expressions of technology are freely available online for everyone to see and learn from... if we show parents a cartidge showing fantastic technology, and priceless art, the difference is obvious and easy to see"*).
+
+---
+
 ## 7 December 2026: Released to `main` (`b019812`)
 
 - **Released to `main`, 7 December 2026:** Public mission & living research website framework (`docs/website-framework-slice.md`, 5 commits fast-forwarded `9c191f6..b019812` on `https://github.com/quark-tutor/quark-tutor`). Brandon typed `"go"` at Stop 1, sent Stop 2 chat revisions, typed `"/wwc:release"` cleanly at Stop 3 (*Your look*, `12:36`), and typed `"go"` at the release stop (`13:41`).

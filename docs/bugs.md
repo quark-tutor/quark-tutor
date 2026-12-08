@@ -7,3 +7,5 @@ Format: `- <date>, <where> (<phase N or tooling>): <what happened>; expected: <w
 This repository is public: save no screenshots and never name a child.
 
 ## Bugs
+
+- 7 Dec 2026, Wonder Wall TTS (`phase-1`): Chirp 3 HD (`Sulafat`) mispronounces ʻŌlelo Hawaiʻi words (`pāhoehoe`, `Kīlauea`, `Hōkūpaʻa`, `Honolua`) due to non-`en-US` IPA length symbols and missing stress/lexicon entries; expected: verified, natural pronunciation on Hawaii-specific lessons before family changeover. `kernel/speech/pronunciation.ts`. Size: a job.
