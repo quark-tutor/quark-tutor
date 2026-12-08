@@ -326,6 +326,8 @@ export function KernelShell() {
     const a = audioRef.current;
     if (a) {
       a.ontimeupdate = null;
+      a.onloadedmetadata = null;
+      a.ondurationchange = null;
       a.onplaying = null;
       a.onended = null;
       a.onerror = null;
@@ -345,20 +347,24 @@ export function KernelShell() {
     const lineId = customLineId ?? selectedLineId;
     const lineObj = lines.find((l) => l.id === lineId) ?? lines[0];
     const fullText = (customText ?? lineObj?.text ?? "").trim();
-    const phrases = splitIntoPhrases(fullText);
+    const phrases =
+      !customText && lineObj?.phrases && lineObj.phrases.length > 0
+        ? lineObj.phrases
+        : splitIntoPhrases(fullText);
     const audio = audioRef.current;
     if (phrases.length === 0 || !audio) return;
 
     readAbortRef.current = false;
     setNotice(null);
 
-    // Compute cumulative character weights so ontimeupdate highlights the active sentence smoothly.
-    const totalChars = phrases.reduce((sum, p) => sum + p.length, 0) || 1;
+    // Compute cumulative character weights (+ brief breath pause per sentence) so highlighting tracks Sulafat smoothly.
+    const PAUSE_WEIGHT = 10;
+    const totalWeight = phrases.reduce((sum, p) => sum + p.length + PAUSE_WEIGHT, 0) || 1;
     const cumulativeEnds: number[] = [];
     let acc = 0;
     for (const p of phrases) {
-      acc += p.length;
-      cumulativeEnds.push(acc / totalChars);
+      acc += p.length + PAUSE_WEIGHT;
+      cumulativeEnds.push(acc / totalWeight);
     }
 
     const url = `/api/speech/say?text=${encodeURIComponent(fullText)}&ipa=${useHawaiianIpa ? "1" : "0"}`;
@@ -372,16 +378,31 @@ export function KernelShell() {
     setActivePhraseText(phrases[0]);
     sendToCartridge({ type: "kernel:readProgress", payload: { lineId, phraseIndex: 0, playing: true } });
 
-    audio.onplaying = () => {
-      if (!readAbortRef.current) setReadingState("playing");
-    };
-    audio.ontimeupdate = () => {
-      if (readAbortRef.current || !audio.duration || !Number.isFinite(audio.duration)) return;
-      const ratio = audio.currentTime / audio.duration;
-      const idx = Math.min(phrases.length - 1, Math.max(0, cumulativeEnds.findIndex((end) => ratio <= end)));
+    const syncPhraseHighlight = () => {
+      if (readAbortRef.current) return;
+      const dur =
+        Number.isFinite(audio.duration) && audio.duration > 0
+          ? audio.duration
+          : audio.seekable.length > 0 && Number.isFinite(audio.seekable.end(0)) && audio.seekable.end(0) > 0
+            ? audio.seekable.end(0)
+            : 0;
+      if (!dur) return;
+      const ratio = Math.min(1, Math.max(0, audio.currentTime / dur));
+      const foundIdx = cumulativeEnds.findIndex((end) => ratio <= end);
+      const idx = foundIdx === -1 ? phrases.length - 1 : foundIdx;
       setActivePhraseText(phrases[idx]);
       sendToCartridge({ type: "kernel:readProgress", payload: { lineId, phraseIndex: idx, playing: true } });
     };
+
+    audio.onplaying = () => {
+      if (!readAbortRef.current) {
+        setReadingState("playing");
+        syncPhraseHighlight();
+      }
+    };
+    audio.onloadedmetadata = syncPhraseHighlight;
+    audio.ondurationchange = syncPhraseHighlight;
+    audio.ontimeupdate = syncPhraseHighlight;
     audio.onended = () => stopReadAlong();
     audio.onerror = () => {
       stopReadAlong();

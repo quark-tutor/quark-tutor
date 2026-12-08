@@ -3,7 +3,7 @@
 // `en-US-Chirp3-HD-Sulafat` into `public/wall-audio/<sha256>.mp3` so production visitors hear
 // the real reading voice at $0 runtime API cost and zero deployed credentials.
 
-import { existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 import { join } from "node:path";
 
@@ -69,14 +69,16 @@ for (const line of lines) {
 }
 
 let totalBytes = 0;
-const orphans: string[] = [];
+const pruned: string[] = [];
 for (const entry of readdirSync(WALL_AUDIO_DIR)) {
   if (!entry.endsWith(".mp3")) continue;
+  const fullPath = join(WALL_AUDIO_DIR, entry);
   if (!expectedFiles.has(entry)) {
-    orphans.push(entry);
+    unlinkSync(fullPath);
+    pruned.push(entry);
     continue;
   }
-  totalBytes += statSync(join(WALL_AUDIO_DIR, entry)).size;
+  totalBytes += statSync(fullPath).size;
 }
 
 const estimatedListUsd = ((apiChars / 1_000_000) * 30).toFixed(4);
@@ -87,6 +89,6 @@ console.log(
   `[wall:audio] Total text: ${totalChars} chars (new API chars: ${apiChars}, ~$${estimatedListUsd} at $30/1M list rate; $0 if within monthly free tier).`,
 );
 console.log(`[wall:audio] Total static MP3 size: ${(totalBytes / 1024).toFixed(1)} KB across ${expectedFiles.size} files.`);
-if (orphans.length > 0) {
-  console.log(`[wall:audio] Note: ${orphans.length} unused .mp3 file(s) in public/wall-audio/: ${orphans.join(", ")}`);
+if (pruned.length > 0) {
+  console.log(`[wall:audio] Pruned ${pruned.length} orphaned .mp3 file(s) from public/wall-audio/: ${pruned.join(", ")}`);
 }

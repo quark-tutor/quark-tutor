@@ -46,6 +46,7 @@ export type ReadableLine = {
   id: string;
   label: string;
   text: string;
+  phrases?: string[];
 };
 
 export type TelemetryMap = Record<string, number | boolean | string>;
@@ -287,27 +288,97 @@ export function applyTurnCommit(
   return { ok: true, revision: store.revision, sessionAction };
 }
 
+const JUDGE_STOP_WORDS = new Set([
+  "the", "and", "for", "that", "this", "with", "from", "into", "onto", "would", "could", "should",
+  "are", "was", "were", "been", "have", "has", "had", "its", "their", "your", "our", "his", "her",
+  "they", "them", "you", "just", "very", "because", "about", "then", "there", "than", "when",
+  "what", "will", "can", "all", "one", "two", "gets", "get", "got", "make", "makes", "made",
+]);
+
+function expandContractions(raw: string): string {
+  return raw
+    .replace(/['’]/g, "'")
+    .replace(/\bcan't\b/gi, "cannot")
+    .replace(/\bwon't\b/gi, "will not")
+    .replace(/\bdon't\b/gi, "do not")
+    .replace(/\bdoesn't\b/gi, "does not")
+    .replace(/\bdidn't\b/gi, "did not")
+    .replace(/\bisn't\b/gi, "is not")
+    .replace(/\baren't\b/gi, "are not")
+    .replace(/\bwasn't\b/gi, "was not")
+    .replace(/\bweren't\b/gi, "were not")
+    .replace(/\bcouldn't\b/gi, "could not")
+    .replace(/\bwouldn't\b/gi, "would not")
+    .replace(/\bshouldn't\b/gi, "should not")
+    .replace(/\bit's\b/gi, "it is")
+    .replace(/\bthat's\b/gi, "that is")
+    .replace(/\bthey're\b/gi, "they are");
+}
+
+function stemWord(word: string): string {
+  if (/^\d+$/.test(word) || word.length <= 3) return word;
+  let w = word;
+  if (w.endsWith("ies") && w.length > 4) return `${w.slice(0, -3)}y`;
+  if (w.endsWith("ing") && w.length > 5) {
+    w = w.slice(0, -3);
+    if (w.length >= 3 && w[w.length - 1] === w[w.length - 2] && !/[lsz]$/.test(w)) {
+      w = w.slice(0, -1);
+    }
+    return w;
+  }
+  if (w.endsWith("ed") && w.length > 4) {
+    w = w.slice(0, -2);
+    if (w.length >= 3 && w[w.length - 1] === w[w.length - 2] && !/[lsz]$/.test(w)) {
+      w = w.slice(0, -1);
+    }
+    return w;
+  }
+  if (w.endsWith("es") && w.length > 4 && /(sh|ch|x|z|s)es$/.test(w)) {
+    return w.slice(0, -2);
+  }
+  if (w.endsWith("s") && w.length > 3 && !/(ss|us|is)$/.test(w)) {
+    w = w.slice(0, -1);
+  }
+  if (w.endsWith("e") && w.length > 4 && !/(ee|oe|ye)$/.test(w)) {
+    w = w.slice(0, -1);
+  }
+  return w;
+}
+
 // Deterministic rule-based answer judge fallback ($0 cost, zero latency, Rule 3 safe).
+// Supports natural human phrasing via contraction expansion, stop-word ignoring (preserving negations),
+// and light morphological stemming against concise concept groups.
 export function judgeByWordRule(acceptedAnswers: string[], childAnswer: string): "right" | "not_yet" | "not_a_guess" {
   const clean = (s: string) =>
-    s
+    expandContractions(s)
       .toLowerCase()
       .replace(/[^\p{L}\p{N}\s]/gu, " ")
       .replace(/\s+/g, " ")
       .trim();
 
   const guess = clean(childAnswer);
-  if (!guess || /^(i dont know|idk|no idea|not sure|skip|help)$/i.test(guess)) {
+  if (!guess || /^(i do not know|i dont know|idk|no idea|not sure|skip|help)$/i.test(guess)) {
     return "not_a_guess";
   }
 
-  const guessWords = new Set(guess.split(" "));
+  const rawGuessTokens = guess.split(" ");
+  const guessTokenSet = new Set<string>(rawGuessTokens);
+  for (const tok of rawGuessTokens) {
+    guessTokenSet.add(stemWord(tok));
+  }
+
   for (const ans of acceptedAnswers) {
     const target = clean(ans);
     if (!target) continue;
     if (guess === target) return "right";
-    const meaningful = target.split(" ").filter((w) => w.length > 2 || /^\d+$/.test(w));
-    if (meaningful.length > 0 && meaningful.every((w) => guessWords.has(w))) {
+
+    const targetTokens = target
+      .split(" ")
+      .filter((w) => (w.length > 2 || /^\d+$/.test(w) || w === "no" || w === "3d") && !JUDGE_STOP_WORDS.has(w));
+    if (targetTokens.length === 0) continue;
+
+    const matched = targetTokens.every((w) => guessTokenSet.has(w) || guessTokenSet.has(stemWord(w)));
+    if (matched) {
       return "right";
     }
   }

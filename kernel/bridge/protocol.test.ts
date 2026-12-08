@@ -128,6 +128,14 @@ describe("Kernel <-> Cartridge wire contract", () => {
 
     expect(judgeByWordRule(["pāhoehoe", "smooth ropey lava"], "It is smooth ropey lava!")).toBe("right");
     expect(judgeByWordRule(["12", "twelve"], "I dont know")).toBe("not_a_guess");
+    expect(judgeByWordRule(["12", "twelve"], "I don't know")).toBe("not_a_guess");
     expect(judgeByWordRule(["12", "twelve"], "seven")).toBe("not_yet");
+
+    // Forgiving stemming, contraction expansion, and stop-word filtering without substring false positives
+    expect(judgeByWordRule(["clash", "not harmonize"], "The overlapping notes clash and sound rough")).toBe("right");
+    expect(judgeByWordRule(["clash", "not harmonize"], "The notes are clashing together")).toBe("right");
+    expect(judgeByWordRule(["not harmonize"], "They don't harmonize at all")).toBe("right");
+    expect(judgeByWordRule(["fold", "fit rocket"], "It folds up so it fits inside a rocket")).toBe("right");
+    expect(judgeByWordRule(["no"], "I think I know why")).toBe("not_yet");
   });
 });

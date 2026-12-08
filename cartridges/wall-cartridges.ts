@@ -110,8 +110,24 @@ const BASE_CSS = `
     border-radius: 10px;
     text-align: center;
   }
+  .visual-box.zoomed {
+    background: #ece5d5;
+    border-color: #b7ad96;
+  }
   .visual-figure {
     margin: 0;
+  }
+  .visual-zoom-btn {
+    display: block;
+    width: 100%;
+    padding: 0;
+    margin: 0;
+    border: none;
+    background: transparent;
+    cursor: zoom-in;
+  }
+  .visual-box.zoomed .visual-zoom-btn {
+    cursor: zoom-out;
   }
   .visual-img {
     display: block;
@@ -123,6 +139,11 @@ const BASE_CSS = `
     border-radius: 6px;
     object-fit: contain;
     background: #ede7d8;
+    transition: max-height 160ms ease;
+  }
+  .visual-box.zoomed .visual-img {
+    max-height: none;
+    width: 100%;
   }
   .visual-caption {
     margin-top: 8px;
@@ -131,9 +152,16 @@ const BASE_CSS = `
     line-height: 1.4;
     color: #556058;
   }
+  .zoom-hint {
+    color: #1f4f3b;
+    font-weight: 600;
+  }
   .audio-bar {
     margin: 0 0 14px 0;
-    text-align: center;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 10px;
   }
   .phrase {
     transition: background-color 140ms ease;
@@ -228,6 +256,7 @@ function buildInquirySrcDoc(word: string, cartridgeId: string, unit: InquiryUnit
     let mediaOrigin = "";
     let renderedMediaKey = "";
     let renderedAudioKey = "";
+    let mediaZoomed = false;
     let state = {
       inRelated: false,
       layerIndex: 0,
@@ -259,13 +288,24 @@ function buildInquirySrcDoc(word: string, cartridgeId: string, unit: InquiryUnit
             { f: 392.0, t: 0.44, d: 0.18 },
             { f: 311.13, t: 0.68, d: 0.75 }
           ]
-        : [
-            // Two-voice canon ("round"): Voice 1 starts at 0s, Voice 2 enters 0.9s later with the exact same melody!
-            { f: 261.63, t: 0.0, d: 0.26 }, { f: 293.66, t: 0.3, d: 0.26 }, { f: 329.63, t: 0.6, d: 0.26 }, { f: 261.63, t: 0.9, d: 0.26 },
-            { f: 329.63, t: 1.2, d: 0.26 }, { f: 349.23, t: 1.5, d: 0.26 }, { f: 392.0, t: 1.8, d: 0.5 },
-            // Second voice entering late on C4-D4-E4-C4:
-            { f: 261.63, t: 0.9, d: 0.26 }, { f: 293.66, t: 1.2, d: 0.26 }, { f: 329.63, t: 1.5, d: 0.26 }, { f: 261.63, t: 1.8, d: 0.45 }
-          ];
+        : kind === "clash"
+          ? [
+              // Ordinary diatonic melody (E-G-A-F-F-B-E-G-C) overlapped 0.9s later with itself:
+              // Voice 1 starts cleanly alone, then collides in harsh minor/major seconds once Voice 2 joins in!
+              { f: 329.63, t: 0.0, d: 0.26 }, { f: 392.0, t: 0.3, d: 0.26 }, { f: 440.0, t: 0.6, d: 0.26 },
+              { f: 349.23, t: 0.9, d: 0.26 }, { f: 349.23, t: 1.2, d: 0.26 }, { f: 493.88, t: 1.5, d: 0.26 },
+              { f: 329.63, t: 1.8, d: 0.26 }, { f: 392.0, t: 2.1, d: 0.26 }, { f: 523.25, t: 2.4, d: 0.48 },
+              // Second voice entering 0.9s later with the exact same tune:
+              { f: 329.63, t: 0.9, d: 0.26 }, { f: 392.0, t: 1.2, d: 0.26 }, { f: 440.0, t: 1.5, d: 0.26 },
+              { f: 349.23, t: 1.8, d: 0.26 }, { f: 349.23, t: 2.1, d: 0.26 }, { f: 493.88, t: 2.4, d: 0.48 }
+            ]
+          : [
+              // Two-voice canon ("round"): Voice 1 starts at 0s, Voice 2 enters 0.9s later with the exact same melody!
+              { f: 261.63, t: 0.0, d: 0.26 }, { f: 293.66, t: 0.3, d: 0.26 }, { f: 329.63, t: 0.6, d: 0.26 }, { f: 261.63, t: 0.9, d: 0.26 },
+              { f: 329.63, t: 1.2, d: 0.26 }, { f: 349.23, t: 1.5, d: 0.26 }, { f: 392.0, t: 1.8, d: 0.5 },
+              // Second voice entering late on C4-D4-E4-C4:
+              { f: 261.63, t: 0.9, d: 0.26 }, { f: 293.66, t: 1.2, d: 0.26 }, { f: 329.63, t: 1.5, d: 0.26 }, { f: 261.63, t: 1.8, d: 0.45 }
+            ];
       notes.forEach((n) => {
         const osc = synthCtx.createOscillator();
         const gain = synthCtx.createGain();
@@ -285,12 +325,28 @@ function buildInquirySrcDoc(word: string, cartridgeId: string, unit: InquiryUnit
       const layers = activeLayers();
       const L = layers[state.layerIndex];
       const lines = [
-        { id: "card.read", label: WORD_LABEL + " (Layer " + (state.layerIndex + 1) + ")", text: L.phrases.join(" ") + " " + L.question }
+        {
+          id: "card.read",
+          label: WORD_LABEL + " (Layer " + (state.layerIndex + 1) + ")",
+          text: L.phrases.join(" ") + " " + L.question,
+          phrases: [...L.phrases, L.question]
+        }
       ];
       for (let i = 0; i < state.hintsShown; i++) {
-        lines.push({ id: "card.hint." + i, label: "Clue " + (i + 1), text: L.hints[i] });
+        lines.push({ id: "card.hint." + i, label: "Clue " + (i + 1), text: L.hints[i], phrases: [L.hints[i]] });
       }
       return lines;
+    }
+
+    function applyZoomUi() {
+      const box = document.getElementById("visual-box");
+      const btn = document.getElementById("visual-zoom-btn");
+      const hint = document.getElementById("visual-zoom-hint");
+      if (!box || !btn || !hint) return;
+      box.className = "visual-box" + (mediaZoomed ? " zoomed" : "");
+      btn.setAttribute("aria-expanded", mediaZoomed ? "true" : "false");
+      btn.setAttribute("aria-label", mediaZoomed ? "Shrink image back to card height" : "Zoom in on image");
+      hint.textContent = mediaZoomed ? "Click image to shrink" : "Click image to zoom";
     }
 
     function renderMediaIfChanged() {
@@ -300,13 +356,26 @@ function buildInquirySrcDoc(word: string, cartridgeId: string, unit: InquiryUnit
       const nextKey = canLoad ? mediaOrigin + media.src : "";
       if (nextKey === renderedMediaKey) return;
       renderedMediaKey = nextKey;
+      mediaZoomed = false;
       vSlot.innerHTML = "";
       if (!canLoad || !media) return;
 
       const box = document.createElement("div");
+      box.id = "visual-box";
       box.className = "visual-box";
       const figure = document.createElement("figure");
       figure.className = "visual-figure";
+
+      const zoomBtn = document.createElement("button");
+      zoomBtn.id = "visual-zoom-btn";
+      zoomBtn.type = "button";
+      zoomBtn.className = "visual-zoom-btn";
+      zoomBtn.setAttribute("aria-expanded", "false");
+      zoomBtn.setAttribute("aria-label", "Zoom in on image");
+      zoomBtn.onclick = () => {
+        mediaZoomed = !mediaZoomed;
+        applyZoomUi();
+      };
 
       const img = document.createElement("img");
       img.className = "visual-img";
@@ -314,12 +383,18 @@ function buildInquirySrcDoc(word: string, cartridgeId: string, unit: InquiryUnit
       img.alt = media.alt;
       img.referrerPolicy = "no-referrer";
       img.decoding = "async";
+      zoomBtn.appendChild(img);
 
       const cap = document.createElement("figcaption");
       cap.className = "visual-caption";
-      cap.textContent = media.caption + " — " + media.source + " (" + media.license + ")";
+      cap.appendChild(document.createTextNode(media.caption + " — " + media.source + " (" + media.license + ") · "));
+      const hint = document.createElement("span");
+      hint.id = "visual-zoom-hint";
+      hint.className = "zoom-hint";
+      hint.textContent = "Click image to zoom";
+      cap.appendChild(hint);
 
-      figure.appendChild(img);
+      figure.appendChild(zoomBtn);
       figure.appendChild(cap);
       box.appendChild(figure);
       vSlot.appendChild(box);
@@ -327,7 +402,8 @@ function buildInquirySrcDoc(word: string, cartridgeId: string, unit: InquiryUnit
 
     function renderAudioIfChanged() {
       const aSlot = document.getElementById("audio-slot");
-      const nextKey = !state.inRelated && UNIT.audioMotif ? UNIT.audioMotif : "";
+      const showClash = !state.inRelated && UNIT.audioMotif === "round" && state.layerIndex >= 1;
+      const nextKey = !state.inRelated && UNIT.audioMotif ? UNIT.audioMotif + (showClash ? ":clash" : "") : "";
       if (nextKey === renderedAudioKey) return;
       renderedAudioKey = nextKey;
       aSlot.innerHTML = "";
@@ -335,13 +411,25 @@ function buildInquirySrcDoc(word: string, cartridgeId: string, unit: InquiryUnit
 
       const bar = document.createElement("div");
       bar.className = "audio-bar";
+
       const btn = document.createElement("button");
       btn.className = "action-btn secondary";
       btn.type = "button";
       btn.id = "play-motif-btn";
-      btn.textContent = nextKey === "fifth" ? "Play Four-Note Motif (WebAudio)" : "Play Two-Voice Round (WebAudio)";
-      btn.onclick = () => playWebAudioMotif(nextKey);
+      btn.textContent = UNIT.audioMotif === "fifth" ? "Play Four-Note Motif" : "Play Two-Voice Round";
+      btn.onclick = () => playWebAudioMotif(UNIT.audioMotif);
       bar.appendChild(btn);
+
+      if (showClash) {
+        const clashBtn = document.createElement("button");
+        clashBtn.className = "action-btn secondary";
+        clashBtn.type = "button";
+        clashBtn.id = "play-clash-btn";
+        clashBtn.textContent = "Play a Clashing Tune";
+        clashBtn.onclick = () => playWebAudioMotif("clash");
+        bar.appendChild(clashBtn);
+      }
+
       aSlot.appendChild(bar);
     }
 
@@ -432,7 +520,7 @@ function buildInquirySrcDoc(word: string, cartridgeId: string, unit: InquiryUnit
       } else {
         state = { ...state, layerIndex: state.layerIndex + 1, hintsShown: 0, layerCleared: false };
       }
-      document.getElementById("status-msg").style.display = "none";
+      hideStatus();
       openedAt = Date.now();
       window.parent.postMessage({
         type: "cartridge:commitTurn",
@@ -484,6 +572,19 @@ function buildInquirySrcDoc(word: string, cartridgeId: string, unit: InquiryUnit
       s.style.display = "block";
       s.textContent = text;
     }
+
+    function hideStatus() {
+      const s = document.getElementById("status-msg");
+      s.style.display = "none";
+      s.textContent = "";
+    }
+
+    window.addEventListener("keydown", (ev) => {
+      if (ev.key === "Escape" && mediaZoomed) {
+        mediaZoomed = false;
+        applyZoomUi();
+      }
+    });
 
     window.addEventListener("message", (ev) => {
       const msg = ev.data;
@@ -546,7 +647,7 @@ function buildInquirySrcDoc(word: string, cartridgeId: string, unit: InquiryUnit
           outcome = v === "close" ? "close" : "miss";
           state = { ...state, hintsShown: state.hintsShown + 1 };
           summary = WORD_LABEL + " (" + L.title + "): opened clue " + state.hintsShown + ".";
-          showStatus(v === "close" ? "You're close—check the clue below." : "Here's a clue to look closer.");
+          hideStatus();
         } else {
           outcome = "handoff";
           state = { ...state, layerCleared: true };
@@ -623,11 +724,23 @@ export const INQUIRY_UNITS: Record<"look" | "wonder" | "listen" | "world" | "sto
         question:
           "Why did Raphael aim every straight line in the building toward the space between Plato and Aristotle instead of toward a corner of the wall?",
         accepted: [
-          "to draw your eye to the center",
-          "focus on Plato and Aristotle",
-          "pull your eyes to the two men in the middle",
-          "direct attention to the center",
-          "make them the focal point",
+          "plato",
+          "aristotle",
+          "center",
+          "middle",
+          "focal point",
+          "focus",
+          "draw eye",
+          "pull eye",
+          "guide eye",
+          "lead eye",
+          "attention",
+          "look first",
+          "main subject",
+          "important",
+          "stand out",
+          "two men",
+          "two figures",
         ],
         hints: [
           "Follow the lines of the stone ceiling arches inward and notice who stands directly where those lines meet.",
@@ -645,10 +758,21 @@ export const INQUIRY_UNITS: Record<"look" | "wonder" | "listen" | "world" | "sto
         question:
           "Even though the real stone arches in the back are just as tall as the front arch, why did Raphael paint the distant arches much smaller?",
         accepted: [
-          "things farther away look smaller",
-          "to show distance",
-          "to create depth",
-          "closer things look bigger",
+          "smaller",
+          "distance",
+          "depth",
+          "perspective",
+          "farther away",
+          "further away",
+          "far away",
+          "closer bigger",
+          "closer larger",
+          "3d",
+          "three dimensional",
+          "look far",
+          "look deep",
+          "deep room",
+          "deep hall",
         ],
         hints: [
           "Compare the width of the giant front arch framing the painting with the smaller arch opening onto the blue sky behind Plato and Aristotle.",
@@ -678,10 +802,22 @@ export const INQUIRY_UNITS: Record<"look" | "wonder" | "listen" | "world" | "sto
           question:
             "How does curving a massive breaking wave in front of tiny Mount Fuji make the wave feel so powerful?",
           accepted: [
-            "contrast in size",
-            "makes the wave look huge next to a mountain",
-            "the mountain looks small so the wave looks giant",
-            "framing the mountain makes the wave feel enormous",
+            "contrast",
+            "huge",
+            "enormous",
+            "giant",
+            "massive",
+            "towering",
+            "bigger mountain",
+            "larger mountain",
+            "bigger fuji",
+            "mountain small",
+            "mountain tiny",
+            "fuji small",
+            "fuji tiny",
+            "dwarf",
+            "scale",
+            "overpower",
           ],
           hints: [
             "Remember that Mount Fuji rises more than twelve thousand feet tall, yet looks smaller than the wave on the page.",
@@ -715,10 +851,19 @@ export const INQUIRY_UNITS: Record<"look" | "wonder" | "listen" | "world" | "sto
         question:
           "Why did NASA build this telescope mirror from eighteen hinged hexagons instead of one giant round piece of glass?",
         accepted: [
-          "so it could fold to fit inside a rocket",
-          "too wide for a rocket",
-          "hexagons pack tightly and fold up",
-          "fit in the rocket fairing",
+          "fold",
+          "fit rocket",
+          "inside rocket",
+          "rocket fairing",
+          "nose cone",
+          "too big",
+          "too wide",
+          "too large",
+          "origami",
+          "pack",
+          "unfold",
+          "fit inside",
+          "fit launch",
         ],
         hints: [
           "Compare the twenty-one-foot width of the golden mirror with the narrow nose cone of a space rocket.",
@@ -737,10 +882,15 @@ export const INQUIRY_UNITS: Record<"look" | "wonder" | "listen" | "world" | "sto
         question:
           "Why did engineers coat the telescope mirror with a microscopic layer of pure gold instead of ordinary silver?",
         accepted: [
-          "gold reflects infrared light better",
-          "reflects faint infrared starlight",
-          "silver absorbs too much infrared",
-          "better at reflecting infrared",
+          "infrared",
+          "reflect better",
+          "reflect more",
+          "silver absorb",
+          "absorb less",
+          "red light",
+          "faint starlight",
+          "ancient starlight",
+          "catch light",
         ],
         hints: [
           "Remember what kind of stretched starlight this telescope was built to gather.",
@@ -758,8 +908,8 @@ export const INQUIRY_UNITS: Record<"look" | "wonder" | "listen" | "world" | "sto
     audioMotif: "round",
     media: {
       src: "/wall-media/listen-bach-canon.webp",
-      alt: "Johann Sebastian Bach's 1747 handwritten manuscript of fourteen puzzle canons written in ink on aged paper",
-      caption: "Johann Sebastian Bach, Verschiedene Canones (BWV 1087, autograph manuscript, 1747–1748)",
+      alt: "Close-up of Johann Sebastian Bach's 1747 handwritten manuscript Verschiedene Canones showing his title, signature, and opening puzzle-canon musical staves",
+      caption: "Johann Sebastian Bach, Verschiedene Canones (BWV 1087, opening canons, 1747–1748)",
       source: "Bibliothèque nationale de France · Wikimedia Commons",
       license: "Public Domain",
     },
@@ -773,7 +923,20 @@ export const INQUIRY_UNITS: Record<"look" | "wonder" | "listen" | "world" | "sto
         ],
         question:
           "In a round or canon, does the second voice play a brand-new melody, or the exact same melody starting later?",
-        accepted: ["same melody starting later", "the exact same melody", "same tune later", "same melody"],
+        accepted: [
+          "same melody",
+          "same tune",
+          "same song",
+          "same notes",
+          "same one",
+          "exact same",
+          "copy",
+          "start later",
+          "starts later",
+          "starting later",
+          "repeat",
+          "chase",
+        ],
         hints: [
           "Tap Play Two-Voice Round again, hum the first four notes, and listen for those exact four notes entering a moment later.",
           "Are the two voices playing two different tunes, or copying the same tune at different times?",
@@ -782,23 +945,47 @@ export const INQUIRY_UNITS: Record<"look" | "wonder" | "listen" | "world" | "sto
           "Sing 'Row, Row, Row Your Boat' as a two-part round with someone at home tonight and notice when the second voice enters.",
       },
       {
-        title: "Why Rounds Do Not Clash",
+        title: "Why Rounds Sound Good Together",
         phrases: [
-          "Because the second voice starts one measure behind the first voice, measure two of the melody has to sound pleasant stacked right on top of measure one.",
-          "A composer like Bach plans every measure from notes of the same chord family so each overlapping layer fits together like clockwork gears.",
+          "Tap Play Two-Voice Round above, and then tap Play a Clashing Tune right beside it.",
+          "Both examples stack a single tune on top of itself a few beats late, yet the round sounds smooth while the other tune turns sour and bumpy the moment the second voice joins in.",
+          "When Bach wrote a puzzle canon, he had to test every note against the notes playing at the exact same moment later in the tune so the overlapping voices would blend instead of collide.",
         ],
-        question: "Why can't just any random song be sung as a round without clashing?",
+        question:
+          "What happens when you try to sing an ordinary tune as a round without planning how the overlapping notes fit together?",
         accepted: [
-          "later measures must harmonize with earlier measures",
-          "the parts must fit the same chord",
-          "notes played together would clash",
-          "measures have to harmonize",
+          "clash",
+          "collide",
+          "sound bad",
+          "sound awful",
+          "sound terrible",
+          "sound sour",
+          "sound messy",
+          "sound wrong",
+          "sound harsh",
+          "sound off",
+          "sound weird",
+          "sour",
+          "jarring",
+          "dissonant",
+          "horrible",
+          "bad together",
+          "fight",
+          "bumpy",
+          "mess",
+          "not harmonize",
+          "not blend",
+          "not match",
+          "not fit",
+          "not work together",
+          "out of tune",
         ],
         hints: [
-          "When voice two enters on measure one, what measure is voice one already playing at that exact moment?",
-          "What happens to your ears if those two overlapping measures were not built to harmonize?",
+          "Listen to the two buttons back to back: notice how smoothly the voices blend in Play Two-Voice Round, then listen closely right when the second voice enters in Play a Clashing Tune.",
+          "Do the overlapping notes in the unplanned tune blend smoothly together, or do they clash and sound sour against each other?",
         ],
-        handoff: "Try singing 'Happy Birthday' as a round with Mom or Dad and hear how fast the notes collide!",
+        handoff:
+          "Try singing 'Happy Birthday' as a round with Mom or Dad tonight and listen to how quickly the two voices start clashing!",
       },
     ],
   },
@@ -824,10 +1011,22 @@ export const INQUIRY_UNITS: Record<"look" | "wonder" | "listen" | "world" | "sto
         question:
           "Without pumps to push water back uphill, why did Roman engineers build a towering three-story stone bridge across the valley instead of laying the channel down along the riverbank?",
         accepted: [
-          "water cannot flow uphill on its own",
-          "to keep a steady downward slope",
-          "gravity only pulls water downhill",
-          "to keep the water high enough to cross the valley",
+          "uphill",
+          "gravity",
+          "slope",
+          "downhill",
+          "keep level",
+          "stay high",
+          "keep high",
+          "elevation",
+          "height",
+          "climb back",
+          "back up",
+          "no pump",
+          "cannot flow up",
+          "not flow up",
+          "trapped valley",
+          "stuck valley",
         ],
         hints: [
           "Remember that the Romans had no electric pumps—only gravity pulling water downhill.",
@@ -846,10 +1045,23 @@ export const INQUIRY_UNITS: Record<"look" | "wonder" | "listen" | "world" | "sto
         question:
           "With zero glue or mortar between the limestone blocks, what keeps the curved arches from collapsing downward?",
         accepted: [
-          "weight presses the wedge stones tightly together",
-          "compression locks the arch stones",
-          "the stones push against each other",
-          "gravity and wedge-shaped stones",
+          "compression",
+          "wedge",
+          "gravity",
+          "weight",
+          "press together",
+          "push together",
+          "press against",
+          "push against",
+          "lock",
+          "arch shape",
+          "curved shape",
+          "tight fit",
+          "friction",
+          "lean inward",
+          "lean against",
+          "stone hold",
+          "block hold",
         ],
         hints: [
           "Look closely at the curved shape of each stone arch in the photograph.",
@@ -885,9 +1097,22 @@ export const INQUIRY_UNITS: Record<"look" | "wonder" | "listen" | "world" | "sto
         ],
         question: "When brute strength failed to tip the heavy pitcher, what solved the Crow's problem?",
         accepted: [
-          "dropping pebbles one by one to raise the water",
-          "patience and clever thinking",
-          "adding stones until the water rose",
+          "pebble",
+          "stone",
+          "rock",
+          "raise water",
+          "water rise",
+          "water rose",
+          "water up",
+          "clever",
+          "patience",
+          "patient",
+          "think",
+          "brain",
+          "small step",
+          "little by little",
+          "displacement",
+          "displace",
         ],
         hints: [
           "Pushing harder did not move the jug at all—what did the Crow change instead of pushing?",
@@ -905,9 +1130,24 @@ export const INQUIRY_UNITS: Record<"look" | "wonder" | "listen" | "world" | "sto
         question:
           "Why would the Crow have failed even with the right idea if he had stopped after dropping just two pebbles?",
         accepted: [
-          "two pebbles would not raise the water enough",
-          "each pebble only raises it a tiny bit",
-          "it took many small steps stacked together",
+          "not enough",
+          "too low",
+          "not high enough",
+          "cannot reach",
+          "not reach",
+          "tiny bit",
+          "barely move",
+          "small amount",
+          "many pebble",
+          "more pebble",
+          "more stone",
+          "lot pebble",
+          "stack up",
+          "add up",
+          "take many",
+          "need more",
+          "still low",
+          "not rise enough",
         ],
         hints: [
           "How much did a single small stone move the water level?",
@@ -954,15 +1194,15 @@ const BOAT_SRCDOC = `<!DOCTYPE html>
     let activeReadPhrase = -1;
 
     function currentGood() { return GOODS.find((g) => g.id === state.selectedGood) || GOODS[0]; }
-    function tradePrompt(g, crates) {
-      return "Buy " + crates + " crates of " + g.name + " at $" + g.price + " each. Tell the trader what you owe.";
-    }
     function readableLines() {
       const g = currentGood();
+      const p0 = "Buy " + state.crates + " crates of " + g.name + " at $" + g.price + " each.";
+      const p1 = "Tell the trader what you owe.";
       return [{
         id: "boat.trade",
         label: "Current Trade",
-        text: tradePrompt(g, state.crates)
+        text: p0 + " " + p1,
+        phrases: [p0, p1]
       }];
     }
     function updatePromptHighlight() {
