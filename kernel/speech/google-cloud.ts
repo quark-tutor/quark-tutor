@@ -8,6 +8,7 @@ import { normalizeForVoice, toSsmlWithHawaiianIpa } from "./pronunciation";
 const SCOPE = "https://www.googleapis.com/auth/cloud-platform";
 export const TUTOR_VOICE = "en-US-Chirp3-HD-Sulafat";
 export const CHIRP_STT_MODEL = "chirp_3";
+export const WALL_AUDIO_DIR = join(process.cwd(), "public", "wall-audio");
 const CACHE_DIR = join(process.cwd(), ".speech-cache");
 
 let cachedAuth: GoogleAuth | undefined;
@@ -71,8 +72,11 @@ async function postGoogle<T>(url: string, data: unknown): Promise<T> {
 }
 
 // Content-addressed audio cache key: identical across all children globally because text is nickname-free.
+// Clean-English text (zero Hawaiian IPA replacements) uses one canonical hash regardless of the `ipa` flag.
 export function speechCacheKey(voice: string, text: string, useHawaiianIpa: boolean): string {
-  const payload = JSON.stringify({ voice, text: normalizeForVoice(text), useHawaiianIpa });
+  const normalized = normalizeForVoice(text);
+  const effectiveHawaiianIpa = useHawaiianIpa && toSsmlWithHawaiianIpa(normalized).replacements.length > 0;
+  const payload = JSON.stringify({ voice, text: normalized, useHawaiianIpa: effectiveHawaiianIpa });
   return createHash("sha256").update(payload).digest("hex");
 }
 
@@ -89,8 +93,9 @@ export function readCachedPhraseMp3(
 ): PhraseMp3Result | null {
   const voice = options.voice ?? TUTOR_VOICE;
   const hash = speechCacheKey(voice, text, options.useHawaiianIpa);
-  const filePath = join(CACHE_DIR, `${hash}.mp3`);
-  if (!existsSync(filePath)) {
+  const candidates = [join(WALL_AUDIO_DIR, `${hash}.mp3`), join(CACHE_DIR, `${hash}.mp3`)];
+  const filePath = candidates.find((candidate) => existsSync(candidate));
+  if (!filePath) {
     return null;
   }
   const { replacements } = toSsmlWithHawaiianIpa(text);

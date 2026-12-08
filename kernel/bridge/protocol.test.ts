@@ -4,6 +4,7 @@ import {
   assertPrivacySafeBoot,
   isCartridgeMessage,
   judgeByWordRule,
+  normalizeMediaOrigin,
   PROTOCOL_VERSION,
   type KernelBootPayload,
   type KernelStoreState,
@@ -30,6 +31,17 @@ describe("Kernel <-> Cartridge wire contract", () => {
 
     const leakyBoot = { ...cleanBoot, nickname: "Pip" } as unknown as KernelBootPayload;
     expect(() => assertPrivacySafeBoot(leakyBoot)).toThrow(/Privacy violation/);
+
+    // Optional mediaOrigin accepts bare http/https host origins only (no path, query, wildcard, or credentials)
+    expect(normalizeMediaOrigin("http://localhost:3000")).toBe("http://localhost:3000");
+    expect(normalizeMediaOrigin("https://quarktutor.org")).toBe("https://quarktutor.org");
+    expect(normalizeMediaOrigin("https://quarktutor.org/wall")).toBeNull();
+    expect(normalizeMediaOrigin("https://user:pass@quarktutor.org")).toBeNull();
+    expect(normalizeMediaOrigin("*")).toBeNull();
+    expect(() => assertPrivacySafeBoot({ ...cleanBoot, mediaOrigin: "https://quarktutor.org" })).not.toThrow();
+    expect(() => assertPrivacySafeBoot({ ...cleanBoot, mediaOrigin: "https://quarktutor.org/wall" })).toThrow(
+      /Invalid mediaOrigin/,
+    );
   });
 
   it("enforces optimistic concurrency, 64KB state limit, telemetry sanitization, and anti-rushing", () => {

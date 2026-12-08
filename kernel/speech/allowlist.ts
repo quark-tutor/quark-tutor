@@ -1,24 +1,19 @@
-import { WALL_CARTRIDGES } from "@/cartridges/wall-cartridges";
+import { BOAT_GOODS, collectWallSpeakableLines } from "@/cartridges/wall-cartridges";
 import { splitIntoPhrases } from "./pronunciation";
 
-// Automatically derives the server-side speakable sentence allowlist from registered Cartridges + showcase lines.
+// Automatically derives the server-side speakable sentence allowlist from registered Cartridges + lab test lines.
 // Preserves Quark's rule that `/api/speech/say` never synthesizes arbitrary unapproved strings.
 
 function collectUnitSentences(): Set<string> {
+  // Two lab-only Hawaiian IPA test phrases kept for `?lab=1` pronunciation testing.
   const set = new Set<string>([
     "On Hawaiʻi Island, smooth pāhoehoe and rough ʻaʻā flow down from Kīlauea toward Kapoho.",
     "At Kawaihae dock, the canoe carries kalo and ʻuala for Lā Kūʻokoʻa.",
   ]);
 
-  for (const c of WALL_CARTRIDGES) {
-    if (!c.unit) continue;
-    const allLayers = [...c.unit.layers, ...(c.unit.relatedUnit?.layers ?? [])];
-    for (const layer of allLayers) {
-      const fullLine = `${layer.phrases.join(" ")} ${layer.question}`;
-      for (const p of splitIntoPhrases(fullLine)) set.add(p);
-      for (const h of layer.hints) {
-        for (const p of splitIntoPhrases(h)) set.add(p);
-      }
+  for (const line of collectWallSpeakableLines()) {
+    for (const phrase of splitIntoPhrases(line.text)) {
+      set.add(phrase);
     }
   }
   return set;
@@ -26,8 +21,10 @@ function collectUnitSentences(): Set<string> {
 
 const ALLOWED_EXACT_SENTENCES = collectUnitSentences();
 
-const SAFE_BOAT_TEMPLATE =
-  /^(You have \$\d+\.|Rumor from Hilo: ʻuala sells for \$5 a crate tomorrow\.|Buy \d+ crates of (Kalo \(Taro\)|ʻUala \(Sweet Potatoes\)) at \$\d+ each\.|What do you owe the trader\?)$/;
+const BOAT_GOOD_NAMES = BOAT_GOODS.map((g) => g.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
+const SAFE_BOAT_TEMPLATE = new RegExp(
+  `^(Buy \\d+ crates of (${BOAT_GOOD_NAMES}) at \\$\\d+ each\\.|Tell the trader what you owe\\.)$`,
+);
 
 export function isSpeakableSentence(sentence: string): boolean {
   const trimmed = sentence.trim();

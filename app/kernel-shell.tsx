@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState, type PointerEvent } from "react";
-import { WALL_CARTRIDGES } from "@/cartridges/wall-cartridges";
+import { injectMediaOriginCsp, WALL_CARTRIDGES } from "@/cartridges/wall-cartridges";
 import { composeDailyWall } from "@/kernel/planner/wall-composer";
 import {
   applyTurnCommit,
@@ -71,6 +71,7 @@ export function KernelShell() {
     boat: true,
   });
   const [showLab, setShowLab] = useState<boolean>(false);
+  const [mediaOrigin, setMediaOrigin] = useState<string>("");
   const [speechStatus, setSpeechStatus] = useState<{
     cloudSpeechAllowed: boolean;
     googleConfigured: boolean;
@@ -148,6 +149,7 @@ export function KernelShell() {
 
   // Lab stays completely hidden unless `?lab=1` is in the URL, keeping the child screen 100% distraction-free.
   useEffect(() => {
+    setMediaOrigin(window.location.origin);
     const params = new URLSearchParams(window.location.search);
     setShowLab(params.get("lab") === "1");
     void fetch("/api/speech/status")
@@ -303,10 +305,11 @@ export function KernelShell() {
       sharedDaysPlayed: 1,
       readingBand: "chapter_books",
       ageBand: 9,
+      mediaOrigin: mediaOrigin || (typeof window !== "undefined" ? window.location.origin : undefined),
       settings: {},
       skills: {
         "math.times-3-4": { place: "working", pKnown: 0.45 },
-        "science.earth.volcanoes": { place: "working", pKnown: 0.3 },
+        "science.engineering.optics": { place: "working", pKnown: 0.3 },
       },
       state: store.state,
       revision: store.revision,
@@ -676,14 +679,14 @@ export function KernelShell() {
             </button>
           </header>
 
-          {/* Strict Day-1 Isolation: sandbox="allow-scripts" (WITHOUT allow-same-origin) + CSP connect-src 'none' */}
+          {/* Strict Day-1 Isolation: sandbox="allow-scripts" (WITHOUT allow-same-origin) + CSP connect-src 'none' + single-origin img-src */}
           <div className={styles.frameWrap}>
             <iframe
-              key={activeCartridge.id}
+              key={`${activeCartridge.id}-${mediaOrigin}`}
               ref={iframeRef}
               title={activeCartridge.word}
               sandbox="allow-scripts"
-              srcDoc={activeCartridge.srcDoc}
+              srcDoc={injectMediaOriginCsp(activeCartridge.srcDoc, mediaOrigin)}
               onLoad={handleIframeLoad}
               className={styles.sandboxFrame}
             />
@@ -820,6 +823,10 @@ export function KernelShell() {
             <label>
               <input type="checkbox" checked={compareAllStt} onChange={(e) => setCompareAllStt(e.target.checked)} /> Run all STT
               engines side-by-side on each clip
+            </label>
+            <label className={styles.ipaToggle}>
+              <input type="checkbox" checked={useHawaiianIpa} onChange={(e) => setUseHawaiianIpa(e.target.checked)} /> ʻŌlelo Hawaiʻi IPA
+              SSML (lab)
             </label>
           </div>
 

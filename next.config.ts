@@ -2,6 +2,10 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   allowedDevOrigins: process.env.DEV_ORIGIN ? [process.env.DEV_ORIGIN] : [],
+  // Bundle pre-baked static Sulafat showcase MP3s with /api/speech/say in serverless deployments.
+  outputFileTracingIncludes: {
+    "/api/speech/say": ["./public/wall-audio/*.mp3"],
+  },
   // Keep Node-only native bindings out of browser bundles for @huggingface/transformers WebGPU workers.
   serverExternalPackages: ["sharp", "onnxruntime-node"],
   webpack: (config, { isServer }) => {

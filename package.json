@@ -12,6 +12,7 @@
     "start": "next start",
     "test": "vitest run",
     "typecheck": "next typegen && tsc --noEmit",
+    "wall:audio": "node --conditions=react-server --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/build-wall-audio.mts",
     "docs:board": "node ../working-with-claude/scripts/export-board.mjs --name \"Quark Tutor\" --out ."
   },
   "dependencies": {

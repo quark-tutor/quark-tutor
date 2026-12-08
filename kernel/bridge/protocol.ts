@@ -27,6 +27,7 @@ export type KernelBootPayload = {
   sharedDaysPlayed: number;
   readingBand: ReadingBand;
   ageBand: number;
+  mediaOrigin?: string; // Host origin only (e.g. https://quarktutor.org) for same-origin /wall-media/ images; zero PII
   settings: Record<string, unknown>;
   skills: Record<string, SkillSlice>;
   state: Record<string, unknown>;
@@ -144,11 +145,28 @@ export type CartridgeToKernelMessage =
 
 const FORBIDDEN_BOOT_KEYS = new Set(["nickname", "childId", "child_id", "familyId", "family_id", "email", "birthMonth", "birth_month"]);
 
+export function normalizeMediaOrigin(origin: string | undefined | null): string | null {
+  if (!origin) return null;
+  const trimmed = origin.trim();
+  if (!trimmed || /[\s;'"]/.test(trimmed)) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
+    if (parsed.origin !== trimmed) return null;
+    return parsed.origin;
+  } catch {
+    return null;
+  }
+}
+
 export function assertPrivacySafeBoot(boot: KernelBootPayload): void {
   for (const key of Object.keys(boot)) {
     if (FORBIDDEN_BOOT_KEYS.has(key)) {
       throw new Error(`Privacy violation: forbidden identity field "${key}" in KernelBootPayload.`);
     }
+  }
+  if (boot.mediaOrigin !== undefined && normalizeMediaOrigin(boot.mediaOrigin) === null) {
+    throw new Error(`Invalid mediaOrigin "${boot.mediaOrigin}" in KernelBootPayload (must be a bare http/https origin).`);
   }
 }
 

@@ -1,8 +1,19 @@
-// Slice 2 Sandboxed Cartridge Suite: Look · Wonder · Listen · World · Story + Boat
+// Wonder Wall Sandboxed Cartridge Suite: Look · Wonder · Listen · World · Story + Boat
 // Implements docs/05-wonder-wall-cartridges.md inside `<iframe sandbox="allow-scripts">` (CSP: connect-src 'none').
 // - Layer 1 is a self-contained Doorway Beat (zero dictation forcing deeper layers).
 // - Voluntary "Go Deeper" steps through variable-length `layers[]` and logs `{ layer_reached, chose_deeper }` telemetry.
 // - Related-unit links let curious learners branch into a closely related Commons unit.
+// - Same-origin public-domain artwork/photography loads strictly via `mediaOrigin` injected into CSP `img-src`.
+
+import { normalizeMediaOrigin } from "../kernel/bridge/protocol";
+
+export type CartridgeMedia = {
+  src: string; // Must be a relative `/wall-media/...` asset path resolved against Kernel's `mediaOrigin`
+  alt: string;
+  caption: string;
+  source: string;
+  license: string;
+};
 
 export type InquiryLayer = {
   title: string;
@@ -18,12 +29,13 @@ export type InquiryUnit = {
   subjectKey: string;
   skillKeys: string[];
   layers: InquiryLayer[];
-  visualHtml?: string;
+  media?: CartridgeMedia;
   audioMotif?: "fifth" | "round";
   vocabNotes?: { word: string; note: string }[];
   relatedUnit?: {
     unitId: string;
     label: string;
+    media?: CartridgeMedia;
     layers: InquiryLayer[];
   };
 };
@@ -37,8 +49,32 @@ export type WallCartridgeSpec = {
   srcDoc: string;
 };
 
-const STRICT_CSP =
+export type WallSpeakableLine = {
+  cartridgeId: WallCartridgeSpec["id"];
+  lineId: string;
+  label: string;
+  text: string;
+};
+
+export const BOAT_GOODS = [
+  { id: "timber", name: "Cedar Timber", price: 3, maxCrates: 6 },
+  { id: "rope", name: "Woven Rope", price: 4, maxCrates: 5 },
+] as const;
+
+export function formatBoatTradePrompt(goodName: string, crates: number, price: number): string {
+  return `Buy ${crates} crates of ${goodName} at $${price} each. Tell the trader what you owe.`;
+}
+
+export const STRICT_CSP =
   "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; form-action 'none';";
+
+// Locks sandboxed iframe image loading strictly to Quark's own origin plus `data:`.
+// Never relaxes `sandbox="allow-scripts"` or `connect-src 'none'`, and never permits wildcards or external hosts.
+export function injectMediaOriginCsp(srcDoc: string, mediaOrigin: string | undefined | null): string {
+  const safeOrigin = normalizeMediaOrigin(mediaOrigin);
+  if (!safeOrigin) return srcDoc;
+  return srcDoc.replace("img-src data:;", `img-src ${safeOrigin} data:;`);
+}
 
 const BASE_CSS = `
   * { box-sizing: border-box; }
@@ -68,10 +104,35 @@ const BASE_CSS = `
   h2 { margin: 0 0 12px 0; font-size: 23px; color: #162019; }
   .visual-box {
     margin: 10px 0 14px 0;
-    padding: 12px;
+    padding: 10px;
     background: #f5f1e6;
     border: 1px solid #dfd7c5;
     border-radius: 10px;
+    text-align: center;
+  }
+  .visual-figure {
+    margin: 0;
+  }
+  .visual-img {
+    display: block;
+    margin: 0 auto;
+    max-width: 100%;
+    max-height: 290px;
+    width: auto;
+    height: auto;
+    border-radius: 6px;
+    object-fit: contain;
+    background: #ede7d8;
+  }
+  .visual-caption {
+    margin-top: 8px;
+    font-family: system-ui, -apple-system, sans-serif;
+    font-size: 12px;
+    line-height: 1.4;
+    color: #556058;
+  }
+  .audio-bar {
+    margin: 0 0 14px 0;
     text-align: center;
   }
   .phrase {
@@ -164,6 +225,9 @@ function buildInquirySrcDoc(word: string, cartridgeId: string, unit: InquiryUnit
 
     let revision = 0;
     let booted = false;
+    let mediaOrigin = "";
+    let renderedMediaKey = "";
+    let renderedAudioKey = "";
     let state = {
       inRelated: false,
       layerIndex: 0,
@@ -178,6 +242,10 @@ function buildInquirySrcDoc(word: string, cartridgeId: string, unit: InquiryUnit
 
     function activeLayers() {
       return state.inRelated && UNIT.relatedUnit ? UNIT.relatedUnit.layers : UNIT.layers;
+    }
+
+    function activeMedia() {
+      return state.inRelated && UNIT.relatedUnit ? UNIT.relatedUnit.media : UNIT.media;
     }
 
     function playWebAudioMotif(kind) {
@@ -225,26 +293,65 @@ function buildInquirySrcDoc(word: string, cartridgeId: string, unit: InquiryUnit
       return lines;
     }
 
+    function renderMediaIfChanged() {
+      const vSlot = document.getElementById("visual-slot");
+      const media = activeMedia();
+      const canLoad = Boolean(media && mediaOrigin && typeof media.src === "string" && media.src.startsWith("/wall-media/"));
+      const nextKey = canLoad ? mediaOrigin + media.src : "";
+      if (nextKey === renderedMediaKey) return;
+      renderedMediaKey = nextKey;
+      vSlot.innerHTML = "";
+      if (!canLoad || !media) return;
+
+      const box = document.createElement("div");
+      box.className = "visual-box";
+      const figure = document.createElement("figure");
+      figure.className = "visual-figure";
+
+      const img = document.createElement("img");
+      img.className = "visual-img";
+      img.src = nextKey;
+      img.alt = media.alt;
+      img.referrerPolicy = "no-referrer";
+      img.decoding = "async";
+
+      const cap = document.createElement("figcaption");
+      cap.className = "visual-caption";
+      cap.textContent = media.caption + " — " + media.source + " (" + media.license + ")";
+
+      figure.appendChild(img);
+      figure.appendChild(cap);
+      box.appendChild(figure);
+      vSlot.appendChild(box);
+    }
+
+    function renderAudioIfChanged() {
+      const aSlot = document.getElementById("audio-slot");
+      const nextKey = !state.inRelated && UNIT.audioMotif ? UNIT.audioMotif : "";
+      if (nextKey === renderedAudioKey) return;
+      renderedAudioKey = nextKey;
+      aSlot.innerHTML = "";
+      if (!nextKey) return;
+
+      const bar = document.createElement("div");
+      bar.className = "audio-bar";
+      const btn = document.createElement("button");
+      btn.className = "action-btn secondary";
+      btn.type = "button";
+      btn.id = "play-motif-btn";
+      btn.textContent = nextKey === "fifth" ? "Play Four-Note Motif (WebAudio)" : "Play Two-Voice Round (WebAudio)";
+      btn.onclick = () => playWebAudioMotif(nextKey);
+      bar.appendChild(btn);
+      aSlot.appendChild(bar);
+    }
+
     function render(activeLineId, activePhraseIdx) {
       const layers = activeLayers();
       const L = layers[state.layerIndex];
       document.getElementById("title").textContent = L.title;
 
-      const vSlot = document.getElementById("visual-slot");
-      vSlot.innerHTML = (!state.inRelated && state.layerIndex === 0 && UNIT.visualHtml)
-        ? '<div class="visual-box">' + UNIT.visualHtml + "</div>"
-        : "";
-
-      const aSlot = document.getElementById("audio-slot");
-      if (!state.inRelated && UNIT.audioMotif) {
-        aSlot.innerHTML =
-          '<div class="visual-box"><button class="action-btn secondary" type="button" id="play-motif-btn">' +
-          (UNIT.audioMotif === "fifth" ? "Play Four-Note Motif (WebAudio)" : "Play Two-Voice Round (WebAudio)") +
-          "</button></div>";
-        document.getElementById("play-motif-btn").onclick = () => playWebAudioMotif(UNIT.audioMotif);
-      } else {
-        aSlot.innerHTML = "";
-      }
+      renderMediaIfChanged();
+      renderAudioIfChanged();
 
       const bodyEl = document.getElementById("body-text");
       bodyEl.innerHTML = "";
@@ -385,6 +492,9 @@ function buildInquirySrcDoc(word: string, cartridgeId: string, unit: InquiryUnit
       if (msg.type === "kernel:boot") {
         booted = true;
         revision = msg.payload.revision || 0;
+        if (typeof msg.payload.mediaOrigin === "string") {
+          mediaOrigin = msg.payload.mediaOrigin;
+        }
         if (msg.payload.state && typeof msg.payload.state.layerIndex === "number") {
           state = { ...state, ...msg.payload.state };
         }
@@ -492,195 +602,278 @@ function buildInquirySrcDoc(word: string, cartridgeId: string, unit: InquiryUnit
 
 export const INQUIRY_UNITS: Record<"look" | "wonder" | "listen" | "world" | "story", InquiryUnit> = {
   look: {
-    unitId: "look-perspective-rails",
+    unitId: "look-school-of-athens",
     subjectKey: "art.linear-perspective",
     skillKeys: ["art.perspective"],
-    visualHtml: `<svg viewBox="0 0 360 130" width="320" height="115" role="img" aria-label="Parallel road edges meeting at one horizon point">
-      <rect width="360" height="65" fill="#dde8f0"/>
-      <rect y="65" width="360" height="65" fill="#e6dec8"/>
-      <line x1="0" y1="65" x2="360" y2="65" stroke="#6c7a86" stroke-width="1.5"/>
-      <line x1="40" y1="130" x2="180" y2="65" stroke="#3b332b" stroke-width="3"/>
-      <line x1="320" y1="130" x2="180" y2="65" stroke="#3b332b" stroke-width="3"/>
-      <line x1="95" y1="104" x2="265" y2="104" stroke="#5a4d3f" stroke-width="2.5"/>
-      <line x1="132" y1="87" x2="228" y2="87" stroke="#5a4d3f" stroke-width="2"/>
-      <line x1="156" y1="76" x2="204" y2="76" stroke="#5a4d3f" stroke-width="1.5"/>
-      <circle cx="180" cy="65" r="4.5" fill="#b5382a"/>
-    </svg>`,
+    media: {
+      src: "/wall-media/look-school-of-athens.webp",
+      alt: "Raphael's fresco The School of Athens showing classical thinkers gathered beneath tall vaulted stone arches converging between Plato and Aristotle",
+      caption: "Raphael, The School of Athens (1509–1511)",
+      source: "Apostolic Palace, Vatican · Wikimedia Commons",
+      license: "Public Domain",
+    },
     layers: [
       {
-        title: "Perspective",
+        title: "The School of Athens: Linear Perspective",
         phrases: [
-          "Real train tracks stay the exact same distance apart mile after mile, never touching.",
-          "Yet look closely at the drawing above: to make a flat page look deep, painters draw straight lines that lean inward toward the horizon. Painters call this perspective."
+          "Raphael painted more than fifty ancient thinkers inside one vast stone hall on a completely flat plaster wall.",
+          "Trace the ceiling arches, the floor tiles, and the wall ledges with your eyes: every straight line tilts inward toward a single hidden spot right between the two figures walking in the center, Plato and Aristotle.",
+          "Painters call this geometry linear perspective.",
         ],
-        question: "What happens to the two straight edges of the track in the drawing when they reach the horizon line?",
-        accepted: ["they meet", "they touch at one point", "they come together at the red dot", "meet at a point"],
+        question:
+          "Why did Raphael aim every straight line in the building toward the space between Plato and Aristotle instead of toward a corner of the wall?",
+        accepted: [
+          "to draw your eye to the center",
+          "focus on Plato and Aristotle",
+          "pull your eyes to the two men in the middle",
+          "direct attention to the center",
+          "make them the focal point",
+        ],
         hints: [
-          "Follow the left rail and the right rail upward with your eyes toward the sky line.",
-          "At the red dot on the horizon, are the two drawn lines still apart or together?"
+          "Follow the lines of the stone ceiling arches inward and notice who stands directly where those lines meet.",
+          "In a room crowded with fifty thinkers, how does aiming every building line at two figures guide where you look first?",
         ],
-        handoff: "Stand at one end of a long hallway with Mom or Dad and point to where the floor edges seem to meet."
+        handoff:
+          "Stand at one end of a hallway at home with Mom or Dad and point to the vanishing point where the floor and ceiling lines seem to meet.",
       },
       {
-        title: "The Vanishing Point",
+        title: "Scale and Depth",
         phrases: [
-          "Because the two drawn rails meet at one spot on the horizon, painters call that spot the vanishing point.",
-          "Look at the wooden ties crossing between the rails as they get closer to the vanishing point."
+          "Because all those angled lines meet at a single vanishing point between Plato and Aristotle, your eye reads the flat wall as a deep hall stretching far back.",
+          "Now compare the thinkers leaning over books near the bottom steps with the arched doorway far behind Plato and Aristotle.",
         ],
-        question: "Do the wooden cross-ties look wider and farther apart near your feet, or near the vanishing point?",
-        accepted: ["near your feet", "at the bottom", "closer to us"],
+        question:
+          "Even though the real stone arches in the back are just as tall as the front arch, why did Raphael paint the distant arches much smaller?",
+        accepted: [
+          "things farther away look smaller",
+          "to show distance",
+          "to create depth",
+          "closer things look bigger",
+        ],
         hints: [
-          "Compare the bottom horizontal bar with the tiny horizontal bar just below the red dot.",
-          "Which of those two bars is longer on the screen?"
+          "Compare the width of the giant front arch framing the painting with the smaller arch opening onto the blue sky behind Plato and Aristotle.",
+          "When you walk farther away from a doorway in real life, does it appear larger or smaller in your view?",
         ],
-        handoff: "Ask someone at dinner how Filippo Brunelleschi proved perspective with a mirror in Florence."
-      }
+        handoff:
+          "Hold your thumb at arm's length so it covers a whole tree outside, then talk at dinner about how painters use size to trick the eye into seeing distance.",
+      },
     ],
     relatedUnit: {
-      unitId: "look-atmospheric-depth",
-      label: "Why Distant Mountains Look Blue",
+      unitId: "look-great-wave-framing",
+      label: "Hokusai: The Great Wave",
+      media: {
+        src: "/wall-media/look-great-wave.webp",
+        alt: "Katsushika Hokusai's woodblock print Under the Wave off Kanagawa showing a towering curling blue wave framing distant snow-capped Mount Fuji",
+        caption: "Katsushika Hokusai, Under the Wave off Kanagawa (c. 1830–1832)",
+        source: "Metropolitan Museum of Art Open Access",
+        license: "CC0 1.0 Public Domain",
+      },
       layers: [
         {
-          title: "Aerial Perspective",
+          title: "The Great Wave: Framing Distance",
           phrases: [
-            "Lines aren't the only clue for distance: Leonardo da Vinci noticed that faraway hills look paler and bluer than close hills because miles of air scatter light between them and your eyes.",
-            "Painters call this aerial perspective."
+            "The Japanese printmaker Hokusai used a bold framing trick to show huge distance without any straight building lines.",
+            "Look through the hollow curve of the giant blue wave in front: sitting calm and tiny in the distance is snow-capped Mount Fuji, the tallest peak in Japan.",
           ],
-          question: "To make a mountain range look fifty miles behind a tree, should a painter mix its colors darker and sharper, or paler and bluer?",
-          accepted: ["paler and bluer", "lighter and more blue", "pale blue"],
+          question:
+            "How does curving a massive breaking wave in front of tiny Mount Fuji make the wave feel so powerful?",
+          accepted: [
+            "contrast in size",
+            "makes the wave look huge next to a mountain",
+            "the mountain looks small so the wave looks giant",
+            "framing the mountain makes the wave feel enormous",
+          ],
           hints: [
-            "Think about how thick air between you and a distant ridge changes how clear it looks.",
-            "Look back at what Leonardo da Vinci noticed about faraway hills."
+            "Remember that Mount Fuji rises more than twelve thousand feet tall, yet looks smaller than the wave on the page.",
+            "When an artist frames a giant mountain inside the curl of a foreground wave, what does that size contrast make you feel about the sea?",
           ],
-          handoff: "Next clear morning, look toward the farthest ridge outside and tell Mom or Dad what color it looks compared to a nearby tree."
-        }
-      ]
-    }
+          handoff:
+            "Next time you take a photo outside with Mom or Dad, try framing something far away through a tree branch or doorway in the foreground.",
+        },
+      ],
+    },
   },
   wonder: {
-    unitId: "wonder-hawaii-lava",
-    subjectKey: "science.volcano-lava-viscosity",
-    skillKeys: ["science.earth.volcanoes"],
+    unitId: "wonder-jwst-gold-mirror",
+    subjectKey: "engineering.jwst-folding-gold-mirror",
+    skillKeys: ["science.engineering.optics"],
+    media: {
+      src: "/wall-media/wonder-jwst-mirror.webp",
+      alt: "Engineers in white cleanroom suits standing beneath the eighteen golden hexagonal mirror segments of NASA's James Webb Space Telescope",
+      caption: "NASA's James Webb Space Telescope primary mirror in the Goddard cleanroom",
+      source: "NASA Goddard Space Flight Center · Wikimedia Commons",
+      license: "Public Domain",
+    },
     layers: [
       {
-        title: "Pāhoehoe and ʻAʻā",
+        title: "Origami in Space",
         phrases: [
-          "On Hawaiʻi Island, lava erupting from Kīlauea and Mauna Loa cools into two famous shapes named in ʻŌlelo Hawaiʻi.",
-          "Hot, runny lava forms a flexible skin that wrinkles like coiled rope as liquid rock keeps moving underneath: geologists call it pāhoehoe.",
-          "Cooler, thicker lava tears apart as gas escapes and tumbles forward as sharp rubble called ʻaʻā."
+          "Look at the engineers standing beneath the James Webb Space Telescope: its curved mirror stretches more than twenty-one feet wide so it can gather faint light from the oldest galaxies in space.",
+          "No rocket nose cone on Earth was wide enough to carry a single twenty-one-foot slab of glass into orbit.",
+          "So engineers built the mirror out of eighteen lightweight hexagons on hinges that folded backward like origami inside the rocket, then unfolded cleanly a million miles from Earth.",
         ],
-        question: "Why does pāhoehoe wrinkle into smooth ropes instead of tearing into sharp ʻaʻā rubble?",
-        accepted: ["hotter and runnier", "liquid lava keeps moving under a flexible skin", "hot runny lava"],
+        question:
+          "Why did NASA build this telescope mirror from eighteen hinged hexagons instead of one giant round piece of glass?",
+        accepted: [
+          "so it could fold to fit inside a rocket",
+          "too wide for a rocket",
+          "hexagons pack tightly and fold up",
+          "fit in the rocket fairing",
+        ],
         hints: [
-          "Compare how hot and runny the two flows are underneath their surface.",
-          "What is still moving underneath pāhoehoe's flexible skin?"
+          "Compare the twenty-one-foot width of the golden mirror with the narrow nose cone of a space rocket.",
+          "How did putting hinges between eighteen hexagons let a huge mirror fit safely inside a rocket launch?",
         ],
-        handoff: "Next time you spot lava rock, ask Mom or Dad whether its surface froze smoothly like pāhoehoe or tore apart like ʻaʻā."
+        handoff:
+          "Fold a sheet of paper into hinged panels with Mom or Dad to see how engineers pack wide mirrors and solar arrays inside a narrow rocket tube.",
       },
       {
-        title: "One-Way Cooling",
+        title: "Why Coat It in Pure Gold?",
         phrases: [
-          "Because pāhoehoe is hotter and runnier, a single flow from Kapoho often starts out as smooth pāhoehoe near the vent, then cools, loses gas, and turns into rough ʻaʻā farther downhill.",
-          "Knowing where a flow thickens helps civil defense teams predict how fast lava will advance toward roads and homes."
+          "Once those eighteen hexagons unfolded in deep space, they had to catch infrared starlight—ancient light stretched too red for human eyes to see.",
+          "Ordinary bathroom mirrors are coated with silver or aluminum, which reflect visible light well but absorb too much faint infrared light.",
+          "Engineers coated every hexagon with a microscopic film of pure gold thinner than a soap bubble—using less gold than a single golf ball across the whole mirror.",
         ],
-        question: "Once a flow has cooled and thickened into ʻaʻā downhill, can it turn back into smooth pāhoehoe without new heat?",
-        accepted: ["no", "never", "it cannot turn back"],
+        question:
+          "Why did engineers coat the telescope mirror with a microscopic layer of pure gold instead of ordinary silver?",
+        accepted: [
+          "gold reflects infrared light better",
+          "reflects faint infrared starlight",
+          "silver absorbs too much infrared",
+          "better at reflecting infrared",
+        ],
         hints: [
-          "Does lava gain heat or lose heat as it travels miles away from the vent?",
-          "To become runny again, would the rock need more heat or less?"
+          "Remember what kind of stretched starlight this telescope was built to gather.",
+          "Compare how ordinary silver and pure gold handle faint infrared light.",
         ],
-        handoff: "Ask at dinner: what in the kitchen pours smoothly when hot from the stove, then thickens as it cools?"
-      }
-    ]
+        handoff:
+          "Ask at dinner why engineers used a layer of gold thinner than a soap bubble instead of making the mirror out of solid gold.",
+      },
+    ],
   },
   listen: {
     unitId: "listen-musical-round",
     subjectKey: "music.canon-and-round",
     skillKeys: ["music.form.round"],
     audioMotif: "round",
+    media: {
+      src: "/wall-media/listen-bach-canon.webp",
+      alt: "Johann Sebastian Bach's 1747 handwritten manuscript of fourteen puzzle canons written in ink on aged paper",
+      caption: "Johann Sebastian Bach, Verschiedene Canones (BWV 1087, autograph manuscript, 1747–1748)",
+      source: "Bibliothèque nationale de France · Wikimedia Commons",
+      license: "Public Domain",
+    },
     layers: [
       {
-        title: "A Round",
+        title: "A Musical Canon and Round",
         phrases: [
-          "Tap Play Two-Voice Round above and listen closely to when the second instrument enters.",
-          "Both voices play the exact same melody, but the second voice starts a few beats after the first so the notes weave together in harmony. Musicians call this a round."
+          "Look at Johann Sebastian Bach's handwritten score above: instead of writing every part in full, Bach wrote short musical puzzles called canons where one melody chases itself.",
+          "Tap Play Two-Voice Round below and listen closely for the moment the second instrument enters.",
+          "Both voices play the exact same melody, but the second voice starts a few beats after the first so the notes weave together in harmony.",
         ],
-        question: "In a round, does the second voice play a brand-new melody, or the exact same melody starting later?",
-        accepted: ["same melody starting later", "the exact same melody", "same tune later"],
+        question:
+          "In a round or canon, does the second voice play a brand-new melody, or the exact same melody starting later?",
+        accepted: ["same melody starting later", "the exact same melody", "same tune later", "same melody"],
         hints: [
-          "Tap the Play button again and hum the first four notes, then listen at beat four.",
-          "Are the two voices playing different tunes, or copying the same tune at different times?"
+          "Tap Play Two-Voice Round again, hum the first four notes, and listen for those exact four notes entering a moment later.",
+          "Are the two voices playing two different tunes, or copying the same tune at different times?",
         ],
-        handoff: "Sing 'Row, Row, Row Your Boat' or 'Frère Jacques' as a two-part round with someone at home tonight."
+        handoff:
+          "Sing 'Row, Row, Row Your Boat' as a two-part round with someone at home tonight and notice when the second voice enters.",
       },
       {
-        title: "Why Rounds Don't Clash",
+        title: "Why Rounds Do Not Clash",
         phrases: [
-          "Because Voice 2 starts one measure behind Voice 1, Measure 2 of the song has to sound pleasant stacked right on top of Measure 1.",
-          "A composer writes each measure from notes of the same chord family so every layer fits together like interlocking gears."
+          "Because the second voice starts one measure behind the first voice, measure two of the melody has to sound pleasant stacked right on top of measure one.",
+          "A composer like Bach plans every measure from notes of the same chord family so each overlapping layer fits together like clockwork gears.",
         ],
         question: "Why can't just any random song be sung as a round without clashing?",
-        accepted: ["later measures must harmonize with earlier measures", "the parts must fit the same chord", "notes played together would clash"],
-        hints: [
-          "When Voice 2 enters on Measure 1, what measure is Voice 1 already singing at that exact moment?",
-          "What happens to your ears if those two measures weren't built to harmonize?"
+        accepted: [
+          "later measures must harmonize with earlier measures",
+          "the parts must fit the same chord",
+          "notes played together would clash",
+          "measures have to harmonize",
         ],
-        handoff: "Try singing 'Happy Birthday' as a round with Mom or Dad and hear how fast the notes collide!"
-      }
-    ]
+        hints: [
+          "When voice two enters on measure one, what measure is voice one already playing at that exact moment?",
+          "What happens to your ears if those two overlapping measures were not built to harmonize?",
+        ],
+        handoff: "Try singing 'Happy Birthday' as a round with Mom or Dad and hear how fast the notes collide!",
+      },
+    ],
   },
   world: {
-    unitId: "world-polynesian-wayfinding",
-    subjectKey: "history.polynesian-star-compass",
-    skillKeys: ["world.pacific-navigation"],
-    visualHtml: `<svg viewBox="0 0 360 125" width="320" height="110" role="img" aria-label="Pacific Ocean route from Tahiti north across the equator to Hawaiʻi">
-      <rect width="360" height="125" fill="#dceef5" rx="8"/>
-      <line x1="10" y1="68" x2="350" y2="68" stroke="#7aa6b8" stroke-dasharray="4 4"/>
-      <text x="16" y="63" font-size="10" fill="#3f6473" font-family="sans-serif">Equator (0°)</text>
-      <circle cx="205" cy="100" r="5" fill="#2d6a4f"/>
-      <text x="214" y="104" font-size="11" font-weight="bold" fill="#162019" font-family="sans-serif">Tahiti</text>
-      <circle cx="175" cy="26" r="5" fill="#b5382a"/>
-      <text x="184" y="30" font-size="11" font-weight="bold" fill="#162019" font-family="sans-serif">Hawaiʻi (~1000 CE)</text>
-      <path d="M205 95 Q195 62 177 32" fill="none" stroke="#1f4f3b" stroke-width="2.5"/>
-    </svg>`,
+    unitId: "world-pont-du-gard",
+    subjectKey: "history.roman-aqueduct-engineering",
+    skillKeys: ["world.engineering-history"],
+    media: {
+      src: "/wall-media/world-pont-du-gard.webp",
+      alt: "Three tiers of golden limestone arches of the ancient Roman Pont du Gard aqueduct spanning the Gardon River valley in southern France",
+      caption: "The Pont du Gard Roman aqueduct (1st century CE), southern France",
+      source: "Photograph by Pierre Blaché · Wikimedia Commons",
+      license: "CC0 1.0 Public Domain",
+    },
     layers: [
       {
-        title: "The Star Compass",
+        title: "The Pont du Gard: Water by Gravity Alone",
         phrases: [
-          "Over a thousand years ago, Polynesian navigators sailed double-hulled canoes more than two thousand miles from Tahiti to Hawaiʻi with no magnetic compass or clock.",
-          "Look at the map above: crossing northward past the equator brought a new anchor star into view low in the northern sky—Hōkūpaʻa, the North Star, which stays fixed while other stars wheel around it."
+          "Two thousand years ago, Roman builders carried millions of gallons of fresh spring water thirty miles to a city using gravity alone—with no electric pumps and no steel pipes.",
+          "To keep the water flowing smoothly without rushing too fast, the stone channel sloped downward by only about one inch for every hundred yards.",
+          "When the route reached this deep river valley in southern France, engineers stacked three tiers of stone arches a hundred and sixty feet high to carry the channel cleanly across.",
         ],
-        question: "Before a canoe sailing north from Tahiti crosses the equator, why couldn't the navigator see the North Star yet?",
-        accepted: ["blocked by the curve of the Earth", "below the horizon in the southern hemisphere", "Earth curves in the way"],
+        question:
+          "Without pumps to push water back uphill, why did Roman engineers build a towering three-story stone bridge across the valley instead of laying the channel down along the riverbank?",
+        accepted: [
+          "water cannot flow uphill on its own",
+          "to keep a steady downward slope",
+          "gravity only pulls water downhill",
+          "to keep the water high enough to cross the valley",
+        ],
         hints: [
-          "Look on the map at where Tahiti sits compared to the dashed Equator line.",
-          "Since the Earth is a round globe and the North Star sits above the North Pole, what blocks your view from south of the equator?"
+          "Remember that the Romans had no electric pumps—only gravity pulling water downhill.",
+          "If the open water channel dipped all the way down to the river floor, how could the water climb back up the far hillside?",
         ],
-        handoff: "Step outside tonight after dark and find which direction faces north from your yard."
+        handoff:
+          "Trace a garden hose across two chairs with Mom or Dad to see how gravity keeps water flowing only when the exit stays lower than the start.",
       },
       {
-        title: "Reading Ocean Swells",
+        title: "Two Thousand Years With Zero Mortar",
         phrases: [
-          "Clouds often hide the stars during the day and on stormy nights, so a navigator couldn't rely on Hōkūpaʻa alone.",
-          "Wayfinders lay down against the hull of the canoe to feel steady ocean swells driven by the trade winds, keeping their heading by the angle of the boat's roll."
+          "Those three tiers of arches kept the water channel high above the valley, and even more remarkable is how the bridge stays standing.",
+          "Roman masons cut limestone blocks weighing up to six tons so precisely that they stacked them dry—with zero mortar or glue holding the arches together.",
+          "Each wedge-shaped arch stone presses tightly against its neighbors, turning the downward weight of the bridge into sideways compression that locks the whole arch solid.",
         ],
-        question: "How could a wayfinder tell if the canoe turned off course when thick clouds hid every star?",
-        accepted: ["by feeling the angle of the ocean swells", "how the waves rolled the canoe", "ocean swells"],
+        question:
+          "With zero glue or mortar between the limestone blocks, what keeps the curved arches from collapsing downward?",
+        accepted: [
+          "weight presses the wedge stones tightly together",
+          "compression locks the arch stones",
+          "the stones push against each other",
+          "gravity and wedge-shaped stones",
+        ],
         hints: [
-          "Even when clouds block the sky, what keeps rolling steadily across the water?",
-          "If your canoe turns sideways to the same steady swell, what changes about how the hull rocks?"
+          "Look closely at the curved shape of each stone arch in the photograph.",
+          "When heavy wedge-shaped blocks lean inward against one another, does the weight above pull them apart or press them tighter together?",
         ],
-        handoff: "Ask Mom or Dad about Hōkūleʻa's 1976 voyage from Honolua Bay to Tahiti without instruments."
-      }
-    ]
+        handoff:
+          "Try building a small arch out of wooden blocks or books on a table at home and feel how pressing down pushes the sides outward.",
+      },
+    ],
   },
   story: {
     unitId: "story-aesop-crow-pitcher",
     subjectKey: "literature.aesop-crow-pitcher",
     skillKeys: ["literature.fable.meaning"],
+    media: {
+      src: "/wall-media/story-crow-pitcher.webp",
+      alt: "Milo Winter's 1919 watercolor illustration of a black crow standing on a stone and dropping a pebble into a tall clay pitcher",
+      caption: "Milo Winter, The Crow and the Pitcher, from The Aesop for Children (1919)",
+      source: "Project Gutenberg #19994 · Wikimedia Commons",
+      license: "Public Domain",
+    },
     vocabNotes: [
       { word: "Pitcher", note: "A tall clay jug with a narrow neck for holding water." },
-      { word: "Brink", note: "The very top edge where liquid can finally be reached." }
+      { word: "Brink", note: "The very top edge where liquid can finally be reached." },
     ],
     layers: [
       {
@@ -688,33 +881,46 @@ export const INQUIRY_UNITS: Record<"look" | "wonder" | "listen" | "world" | "sto
         phrases: [
           "A thirsty Crow found a tall clay pitcher with a little water at the bottom, too low for his beak to reach.",
           "He tried to push the heavy pitcher over with all his strength, but it would not budge.",
-          "At last he picked up small pebbles one by one and dropped them in until the water rose to the brink and saved his life."
+          "At last he picked up small pebbles one by one and dropped them in until the water rose to the brink and saved his life.",
         ],
         question: "When brute strength failed to tip the heavy pitcher, what solved the Crow's problem?",
-        accepted: ["dropping pebbles one by one to raise the water", "patience and clever thinking", "adding stones until the water rose"],
-        hints: [
-          "Pushing harder didn't move the jug at all—what did the Crow change instead of pushing?",
-          "What happened to the water level each time a pebble sank to the bottom?"
+        accepted: [
+          "dropping pebbles one by one to raise the water",
+          "patience and clever thinking",
+          "adding stones until the water rose",
         ],
-        handoff: "Tell this three-sentence fable back in your own words at dinner and ask what Aesop meant by 'little by little does the trick.'"
+        hints: [
+          "Pushing harder did not move the jug at all—what did the Crow change instead of pushing?",
+          "What happened to the water level each time a pebble sank to the bottom?",
+        ],
+        handoff:
+          "Tell this three-sentence fable back in your own words at dinner and ask what Aesop meant by 'little by little does the trick.'",
       },
       {
         title: "Force Versus Patience",
         phrases: [
-          "Notice that one pebble alone barely moved the water a hair's breadth—if the Crow had quit after three pebbles, he would have thought his plan wasn't working.",
-          "Many real problems look immovable when attacked all at once, yet yield to small, patient steps that stack up."
+          "Notice that one pebble alone barely moved the water a hair's breadth—if the Crow had quit after three pebbles, he would have thought his plan was not working.",
+          "Many real problems look immovable when attacked all at once, yet yield to small, patient steps that stack up.",
         ],
-        question: "Why would the Crow have failed even with the right idea if he had stopped after dropping just two pebbles?",
-        accepted: ["two pebbles would not raise the water enough", "each pebble only raises it a tiny bit", "it took many small steps stacked together"],
+        question:
+          "Why would the Crow have failed even with the right idea if he had stopped after dropping just two pebbles?",
+        accepted: [
+          "two pebbles would not raise the water enough",
+          "each pebble only raises it a tiny bit",
+          "it took many small steps stacked together",
+        ],
         hints: [
           "How much did a single small stone move the water level?",
-          "What made the water finally reach his beak—one giant stone, or patience across many small ones?"
+          "What made the water finally reach his beak—one giant stone, or patience across many small ones?",
         ],
-        handoff: "Ask Mom or Dad about a time in their own life when brute force failed and patient small steps worked."
-      }
-    ]
-  }
+        handoff:
+          "Ask Mom or Dad about a time in their own life when brute force failed and patient small steps worked.",
+      },
+    ],
+  },
 };
+
+const BOAT_GOODS_JSON = JSON.stringify(BOAT_GOODS);
 
 const BOAT_SRCDOC = `<!DOCTYPE html>
 <html lang="en">
@@ -733,33 +939,40 @@ const BOAT_SRCDOC = `<!DOCTYPE html>
 </head>
 <body>
   <div class="card">
-    <h2 id="headline">Your Canoe Has $24</h2>
-    <p id="rumor-line" class="phrase">Rumor from Hilo: ʻuala sells for $5 a crate tomorrow.</p>
+    <h2 id="headline">Your Trading Boat Has $24</h2>
+    <p id="rumor-line">Harbor rumor: Woven Rope sells for $5 a crate at the next port tomorrow.</p>
     <div class="goods" id="goods-grid"></div>
     <div id="trade-panel" style="margin-top:14px;"></div>
     <div id="feedback" class="clue" style="display:none;"></div>
   </div>
   <script>
-    const GOODS = [
-      { id: "kalo", name: "Kalo (Taro)", price: 3, maxCrates: 6 },
-      { id: "uala", name: "ʻUala (Sweet Potatoes)", price: 4, maxCrates: 5 }
-    ];
+    const GOODS = ${BOAT_GOODS_JSON};
     let revision = 0;
     let booted = false;
-    let state = { money: 24, selectedGood: "uala", crates: 4, countStep: 0, tradesDone: 0 };
+    let state = { money: 24, selectedGood: "rope", crates: 4, countStep: 0, tradesDone: 0 };
     let openedAt = Date.now();
+    let activeReadPhrase = -1;
 
     function currentGood() { return GOODS.find((g) => g.id === state.selectedGood) || GOODS[0]; }
+    function tradePrompt(g, crates) {
+      return "Buy " + crates + " crates of " + g.name + " at $" + g.price + " each. Tell the trader what you owe.";
+    }
     function readableLines() {
       const g = currentGood();
       return [{
         id: "boat.trade",
         label: "Current Trade",
-        text: "You have $" + state.money + ". Rumor from Hilo: ʻuala sells for $5 a crate tomorrow. Buy " + state.crates + " crates of " + g.name + " at $" + g.price + " each. What do you owe the trader?"
+        text: tradePrompt(g, state.crates)
       }];
     }
+    function updatePromptHighlight() {
+      const p0 = document.getElementById("boat-p0");
+      const p1 = document.getElementById("boat-p1");
+      if (p0) p0.className = "phrase" + (activeReadPhrase === 0 ? " active" : "");
+      if (p1) p1.className = "phrase" + (activeReadPhrase === 1 ? " active" : "");
+    }
     function render() {
-      document.getElementById("headline").textContent = "Your Canoe Has $" + state.money;
+      document.getElementById("headline").textContent = "Your Trading Boat Has $" + state.money;
       const grid = document.getElementById("goods-grid");
       grid.innerHTML = "";
       GOODS.forEach((g) => {
@@ -782,8 +995,9 @@ const BOAT_SRCDOC = `<!DOCTYPE html>
         '<label style="font-family:system-ui,sans-serif;font-size:14px;">Crates: <strong>' + state.crates + '</strong> </label>' +
         '<input type="range" min="2" max="' + g.maxCrates + '" value="' + state.crates + '" id="crate-slider" style="vertical-align:middle;width:180px;" />' +
         cratesHtml +
-        '<div class="question-box">Buy ' + state.crates + " crates of " + g.name + " at $" + g.price + " each. Tell the trader what you owe.</div>";
+        '<div class="question-box"><span id="boat-p0" class="phrase">Buy ' + state.crates + " crates of " + g.name + " at $" + g.price + ' each. </span><span id="boat-p1" class="phrase">Tell the trader what you owe.</span></div>';
       document.getElementById("crate-slider").oninput = (e) => { state.crates = Number(e.target.value); state.countStep = 0; sync(false); };
+      updatePromptHighlight();
     }
     function sync(isBoot) {
       render();
@@ -815,6 +1029,10 @@ const BOAT_SRCDOC = `<!DOCTYPE html>
         if (msg.payload.state && typeof msg.payload.state.money === "number") state = { ...state, ...msg.payload.state };
         openedAt = Date.now();
         sync(true);
+      }
+      if (msg.type === "kernel:readProgress") {
+        activeReadPhrase = msg.payload.playing && msg.payload.lineId === "boat.trade" ? msg.payload.phraseIndex : -1;
+        updatePromptHighlight();
       }
       if (msg.type === "kernel:childInput") {
         const g = currentGood();
@@ -877,7 +1095,7 @@ export const WALL_CARTRIDGES: WallCartridgeSpec[] = [
   {
     id: "look",
     word: "Look",
-    tagline: "Perspective & the Vanishing Point",
+    tagline: "Raphael: The School of Athens",
     skillKeys: INQUIRY_UNITS.look.skillKeys,
     unit: INQUIRY_UNITS.look,
     srcDoc: buildInquirySrcDoc("Look", "look", INQUIRY_UNITS.look),
@@ -885,7 +1103,7 @@ export const WALL_CARTRIDGES: WallCartridgeSpec[] = [
   {
     id: "wonder",
     word: "Wonder",
-    tagline: "Pāhoehoe & ʻAʻā on Kīlauea",
+    tagline: "James Webb Space Telescope Mirror",
     skillKeys: INQUIRY_UNITS.wonder.skillKeys,
     unit: INQUIRY_UNITS.wonder,
     srcDoc: buildInquirySrcDoc("Wonder", "wonder", INQUIRY_UNITS.wonder),
@@ -893,7 +1111,7 @@ export const WALL_CARTRIDGES: WallCartridgeSpec[] = [
   {
     id: "listen",
     word: "Listen",
-    tagline: "A Musical Round (WebAudio)",
+    tagline: "Bach's Canon & Two-Voice Round",
     skillKeys: INQUIRY_UNITS.listen.skillKeys,
     unit: INQUIRY_UNITS.listen,
     srcDoc: buildInquirySrcDoc("Listen", "listen", INQUIRY_UNITS.listen),
@@ -901,7 +1119,7 @@ export const WALL_CARTRIDGES: WallCartridgeSpec[] = [
   {
     id: "world",
     word: "World",
-    tagline: "Polynesian Star Compass & Map",
+    tagline: "Roman Aqueduct: The Pont du Gard",
     skillKeys: INQUIRY_UNITS.world.skillKeys,
     unit: INQUIRY_UNITS.world,
     srcDoc: buildInquirySrcDoc("World", "world", INQUIRY_UNITS.world),
@@ -917,8 +1135,62 @@ export const WALL_CARTRIDGES: WallCartridgeSpec[] = [
   {
     id: "boat",
     word: "Boat",
-    tagline: "Kawaihae Dock (3s & 4s)",
+    tagline: "Harbor Market (3s & 4s)",
     skillKeys: ["math.times-3-4"],
     srcDoc: BOAT_SRCDOC,
   },
 ];
+
+// Single source of truth for every speakable Read-Along line across all 6 showcase tiles.
+// Shared by `kernel/speech/allowlist.ts`, `scripts/build-wall-audio.mts`, and automated tests.
+export function collectWallSpeakableLines(): WallSpeakableLine[] {
+  const lines: WallSpeakableLine[] = [];
+  const seen = new Set<string>();
+
+  const pushUnique = (entry: WallSpeakableLine) => {
+    const trimmed = entry.text.trim();
+    if (!trimmed || seen.has(trimmed)) return;
+    seen.add(trimmed);
+    lines.push({ ...entry, text: trimmed });
+  };
+
+  for (const c of WALL_CARTRIDGES) {
+    if (c.unit) {
+      const layerGroups: { prefix: string; layers: InquiryLayer[] }[] = [
+        { prefix: c.word, layers: c.unit.layers },
+        ...(c.unit.relatedUnit ? [{ prefix: `${c.word} (${c.unit.relatedUnit.label})`, layers: c.unit.relatedUnit.layers }] : []),
+      ];
+      for (const group of layerGroups) {
+        group.layers.forEach((layer, layerIdx) => {
+          pushUnique({
+            cartridgeId: c.id,
+            lineId: "card.read",
+            label: `${group.prefix} Layer ${layerIdx + 1}`,
+            text: `${layer.phrases.join(" ")} ${layer.question}`,
+          });
+          layer.hints.forEach((hint, hintIdx) => {
+            pushUnique({
+              cartridgeId: c.id,
+              lineId: `card.hint.${hintIdx}`,
+              label: `${group.prefix} Layer ${layerIdx + 1} Clue ${hintIdx + 1}`,
+              text: hint,
+            });
+          });
+        });
+      }
+    }
+  }
+
+  for (const good of BOAT_GOODS) {
+    for (let crates = 2; crates <= good.maxCrates; crates++) {
+      pushUnique({
+        cartridgeId: "boat",
+        lineId: "boat.trade",
+        label: `Boat (${good.name}, ${crates} crates)`,
+        text: formatBoatTradePrompt(good.name, crates, good.price),
+      });
+    }
+  }
+
+  return lines;
+}
