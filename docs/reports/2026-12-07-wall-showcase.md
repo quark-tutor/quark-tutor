@@ -203,3 +203,59 @@ Estimated time: **5 minutes** (rebuilt production server is running now at `http
 4. **Forgiving natural answers (`Listen` Layer 2, `World`, `Wonder`, `Look`, `Story`, `Boat`):** Try answering naturally in your own words across a couple of cards (e.g. `"the notes clash and sound bad"` on `Listen` Layer 2, `"water can't flow uphill"` on `World`, `"so it folds up to fit in the rocket"` on `Wonder`) — does the `$0` preview matcher accept natural phrasing cleanly while still keeping top/voice chrome distraction-free? **Pass □ Fail □ — if fail, what you saw**
 
 At the last stop, type `/wwc:close` to close and hold, or `/wwc:release` to close and release — either, typed clean, is your go for the look; name a failure without it.
+
+
+---
+
+# Stop 2 (Fix round 2): Your look
+
+**Date:** 7 December 2026
+**Commit:** `4459802` on `phase-1-kernel`
+**Live preview server running:** `http://localhost:3000/wall` (`npm run start`, `NODE_ENV=production`)
+
+## Couldn't check
+- **Physical iPad Safari portrait/landscape layout & audio unlock:** Verified live desktop rendering (`1366×960`) and CSS `@media (max-width: 720px)` rules, plus `/api/speech/say` `206` byte-range playback in Chromium, but did not test on a physical iPad screen.
+- **Direct JS `img.naturalWidth` inside the browser sandbox:** The browser verifier sandbox does not support `page.evaluate`; image rendering was verified via rendered element `boundingBox()` (`795×520`, `1112×455`, `796×520`, `1060×520`), inspected screenshots, and `sharp` metadata + HTTP `200` checks.
+
+## What was done (Fix round 2)
+1. **Removed yellow Read-Along highlighting (`cartridges/wall-cartridges.ts`, `app/kernel-shell.tsx`, `cartridges/wall-showcase.test.ts`):**
+   - Removed `.phrase.active` (`#ffe58f`) highlight styles and active-phrase DOM toggling across all Inquiry Cartridges and `Boat` so card text stays completely still and calm like a printed page while *"Read it to me"* / *"Stop"* plays `Sulafat` cleanly.
+   - Simplified `toggleReadAlong` / `stopReadAlong` in `KernelShell` to play the continuous pre-baked MP3 cleanly without highlight churn (preserving `/api/speech/say` `206` byte-range responses and gesture-safe iPad audio unlock).
+2. **Widened the Wonder Wall shell (`app/kernel.module.css`):**
+   - Widened `.shell` from `max-width: 960px` to `width: 100%; max-width: 1200px; padding: 16px 20px;` for comfortable desktop and iPad display.
+3. **Enlarged default artwork & photography (`cartridges/wall-cartridges.ts`):**
+   - Raised `.visual-img` default cap from `max-height: 290px` to `max-height: 520px` (with `@media (max-width: 720px)` stepping cleanly to `360px`, avoiding `vh` units inside the auto-resizing iframe so there is zero resize feedback loop), tightened `.visual-box` and card padding (`padding: 6px 6px 8px`), and kept click-to-zoom (`max-height: none; width: 100%`) expanding cleanly to full card width.
+4. **Eliminated the trapped fixed-580px inner iframe scrollbar (`kernel/bridge/protocol.ts`, `cartridges/wall-cartridges.ts`, `app/kernel-shell.tsx`, `app/kernel.module.css`):**
+   - Added `cartridge:resize` (`{ height: number }`) to `CartridgeToKernelMessage` and strict finite-positive validation in `isCartridgeMessage`.
+   - Added `ResizeObserver` on `.card` (measuring exact `.card` height + body padding rather than `scrollHeight` so the iframe both grows AND shrinks cleanly with zero trapped scrollbar) plus `img.onload`, zoom-toggle, and `window.resize` reporting in all 6 Cartridges.
+   - Wired `KernelShell` to dynamically size `<iframe className={styles.sandboxFrame} style={{ height: `${frameHeight}px` }} />` (clamped safely to `320–2400 px`) and removed the fixed `height: 580px` cap (`4459802`).
+
+## Code's checks (Fix round 2)
+
+1. **Automated tests, typecheck & production build**
+   - **Where:** Repo root (`phase-1-kernel` at `4459802`).
+   - **Do:** Run `npm test`, `npm run typecheck`, and `npm run build`.
+   - **See:** All 7 Vitest suites green (including `cartridge:resize` validation, `max-width: 1200px`, `max-height: 520px`, `ResizeObserver`, and zero `#ffe58f` / `.phrase.active` assertions), `0` TypeScript errors, `17/17` routes built cleanly.
+   - **Pass:** `npm test` passed `7/7` files (`25/25` tests in `794 ms`); `npm run typecheck` passed (`0` errors); `npm run build` compiled in `377 ms` and generated `17/17` routes.
+
+2. **Live browser layout, large artwork, dynamic iframe resize & calm unhighlighted playback**
+   - **Where:** `http://localhost:3000/wall` at `1366×960` on rebuilt `npm run start` (`NODE_ENV=production`).
+   - **Do:** Open `Wonder`, `World` (with `"Read it to me"` playing), `Look` (initial → zoomed in → zoomed back out), `Listen`, and `Boat`; inspect rendered iframe & `.visual-img` `boundingBox()`, `/api/speech/say` response, `.phrase.active` count during playback, and console errors.
+   - **See:**
+     - `Wonder`: iframe `1196×844 px`, JWST mirror `795×520 px` (no trapped inner scrollbar).
+     - `World`: iframe `1196×832 px`, *Pont du Gard* `1112×455 px`; clicking *"Read it to me"* returned `/api/speech/say` HTTP `206` (`X-Speech-Cache: HIT`, `Content-Length: 194592`), button switched to `Stop`, `.phrase.active` count = `0` (completely calm printed page), cleanly stopped.
+     - `Look`: initial iframe `1196×871 px` (*School of Athens* `796×520 px`) → zoomed in `1196×1077 px` (`1112×726 px`) → zoomed back out `1196×871 px` (`796×520 px`).
+     - `Listen`: iframe `1196×901 px`, Bach BWV 1087 close-up `1060×520 px`.
+     - `Boat`: iframe `1196×387 px` (compact height, zero wasted space or inner scrollbar).
+     - Console errors: `0`. Local gitignored screenshots inspected (`docs/reports/2026-12-07-wall-showcase/world-calm-playback.png`, `look-large.png`, `listen-large.png`, `boat-compact.png`).
+   - **Pass:** Confirmed live in Chromium (`0` console errors).
+
+## Your look (Fix round 2)
+
+Estimated time: **4 minutes** (rebuilt production server is running now at `http://localhost:3000/wall`).
+
+1. **Calm unhighlighted reading (`World` / `Look` / `Wonder`):** Open `http://localhost:3000/wall`, click any Inquiry tile, and click *"Read it to me"* — does `Sulafat` read smoothly while the text stays completely still and calm with zero moving yellow highlight? **Pass □ Fail □ — if fail, what you saw**
+2. **Wide screen & large immediate artwork (`Wonder`, `Look`, `World`, `Listen`):** Open `Wonder`, `Look`, `World`, and `Listen` on `http://localhost:3000/wall` — do the wide `1200px` layout and large default artwork feel striking immediately on open, and does clicking an image smoothly grow and shrink the card? **Pass □ Fail □ — if fail, what you saw**
+3. **Zero trapped inner scrollbar (`Look`, `Listen`, `Boat`):** Check any Inquiry tile and `Boat` on `http://localhost:3000/wall` — does the card auto-size cleanly to fit its image, text, and question box (or compact `Boat` crate grid) with no cramped internal iframe scrollbar? **Pass □ Fail □ — if fail, what you saw**
+
+At the last stop, type `/wwc:close` to close and hold, or `/wwc:release` to close and release — either, typed clean, is your go for the look; name a failure without it.
