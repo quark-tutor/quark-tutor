@@ -72,3 +72,77 @@ Every Inquiry tile (plus `Look`'s related branch) renders a curated retina WebP 
 4. **On `go` first commit:** Pull/rebase `origin/phase-1-kernel` (`--autostash`), move `"Wonder Wall preview showcase"` to `building` at the top of `docs/board.md` (`7 Dec 2026`), and commit explicitly by name: `docs/board.md`, `docs/decisions.md`, `docs/bugs.md`, `docs/wall-showcase-slice.md`, and `docs/reports/2026-12-07-wall-showcase.md`.
 
 **Reply `go` to take all of these.**
+
+
+---
+
+# Stop 2: Your look
+
+**Date:** 7 December 2026
+**Go time:** `2026-12-07 15:11:14 -10:00` (`phase-1-kernel` at `579256e`)
+**Live preview server running:** `http://localhost:3000/wall` (`npm run start`, `NODE_ENV=production`)
+
+## Couldn't check
+- **Live Chrome DOM, in-iframe `naturalWidth > 0`, browser-side CSP blocking, live audio playback, and verification screenshots:** Chrome DevTools was not connected when the browser verifier attempted to open Chrome (`Could not connect to Chrome. Cause: ENOENT: no such file or directory, open 'C:\Users\BrandonReisen\AppData\Local\Google\Chrome\User Data\DevToolsActivePort'`). Because Chrome alone is never an emergency stop, all other checks ran by script against the live `http://localhost:3000` production server, all 6 WebP images were visually inspected directly from disk, and live in-browser rendering/playback is covered directly by Brandon's checks 1–4 below.
+
+## What was done
+1. **Pull & Stop 1 commit (`db28699`):** Ran `git pull --rebase --autostash origin phase-1-kernel` (already up to date), moved `"Wonder Wall preview showcase"` to `building` at the top of `docs/board.md`, and committed `docs/board.md`, `docs/decisions.md`, `docs/bugs.md`, `docs/wall-showcase-slice.md`, and `docs/reports/2026-12-07-wall-showcase.md` explicitly by name.
+2. **Six verified public-domain / CC0 WebP assets (`public/wall-media/`, `955 KB` total):**
+   - `look-school-of-athens.webp` (`1280×836`, `201 KB`) — Raphael, *The School of Athens* (1509–1511), Apostolic Palace, Vatican · Wikimedia Commons (`Public Domain`).
+   - `look-great-wave.webp` (`1280×864`, `163 KB`) — Katsushika Hokusai, *Under the Wave off Kanagawa* (c. 1830–1832), Metropolitan Museum of Art Open Access (`CC0 1.0 Public Domain`).
+   - `wonder-jwst-mirror.webp` (`1280×837`, `192 KB`) — NASA's *James Webb Space Telescope* 18-segment gold primary mirror in the Goddard cleanroom, NASA Goddard Space Flight Center · Wikimedia Commons (`Public Domain`).
+   - `listen-bach-canon.webp` (`649×1000`, `164 KB`) — Johann Sebastian Bach, *Verschiedene Canones* (BWV 1087, autograph manuscript, 1747–1748), Bibliothèque nationale de France · Wikimedia Commons (`Public Domain`).
+   - `world-pont-du-gard.webp` (`1360×556`, `186 KB`) — *The Pont du Gard* Roman aqueduct (1st century CE), southern France, photo by Pierre Blaché · Wikimedia Commons (`CC0 1.0 Public Domain`).
+   - `story-crow-pitcher.webp` (`355×441`, `49 KB`) — Milo Winter, *The Crow and the Pitcher*, from *The Aesop for Children* (1919), Project Gutenberg #19994 · Wikimedia Commons (`Public Domain`).
+3. **Null-origin sandbox CSP & `mediaOrigin` bridge (`kernel/bridge/protocol.ts`, `cartridges/wall-cartridges.ts`, `app/kernel-shell.tsx`, `app/kernel.module.css`):**
+   - Kept `<iframe sandbox="allow-scripts">` null-origin (`allow-same-origin` never added) and `connect-src 'none'` intact.
+   - Added optional `mediaOrigin?: string` to `KernelBootPayload` with strict `http:`/`https:` bare-origin validation in `normalizeMediaOrigin` / `assertPrivacySafeBoot`.
+   - Added `injectMediaOriginCsp(srcDoc, mediaOrigin)` to inject `img-src ${origin} data:;` into the `srcDoc` CSP meta tag (rejecting wildcards, paths, or malformed values), resolved `/wall-media/...` strictly against `mediaOrigin` after `kernel:boot` with `referrerpolicy="no-referrer"`, avoided image DOM rebuilds during Read-Along ticks, rendered quiet `<figcaption>` source + license attribution on Layers 1–2 and `Look`'s related *Great Wave* branch, and sized `.sandboxFrame` to `580px`.
+4. **Clean-English showcase cards & `Boat` Harbor Market (`cartridges/wall-cartridges.ts`, `kernel/speech/allowlist.ts`, `app/kernel-shell.tsx`):**
+   - Replaced the Hawaiian lava `Wonder` card with the JWST folding gold mirror, updated `Look` to *The School of Athens* (+ *The Great Wave* related branch), paired `Listen` with Bach's BWV 1087 puzzle-canon manuscript + WebAudio two-voice round, updated `World` to the Roman *Pont du Gard* aqueduct, added Milo Winter's watercolor to `Story` (keeping `Pitcher` and `Brink` vocab chips), and updated `Boat` to clean-English *Cedar Timber* (`$3`, `2–6` crates) and *Woven Rope* (`$4`, `2–5` crates) with wallet-independent spoken prompts and `kernel:readProgress` yellow highlighting.
+   - Kept open-Cartridge `<header>` strictly `Back to wall` alone (Rule 7) and kept the default `/wall` voice bar to `Read it to me` alone, placing the `ʻŌlelo Hawaiʻi IPA SSML (lab)` toggle inside `?lab=1` only.
+5. **Pre-baked static `Sulafat` MP3s & `$0` production playback (`scripts/build-wall-audio.mts`, `package.json`, `kernel/speech/google-cloud.ts`, `next.config.ts`):**
+   - Added repeatable `npm run wall:audio` (`scripts/build-wall-audio.mts`) reading `collectWallSpeakableLines()` and synthesized all `42` `en-US-Chirp3-HD-Sulafat` clips into `public/wall-audio/` (`8,124` chars, `~$0.2437` at `$30/1M` full list rate / `$0` within monthly free tier, `2,352.1 KB` total on disk).
+   - Updated `speechCacheKey` so clean-English text maps to one canonical hash regardless of `?ipa=1` or `?ipa=0`, updated `readCachedPhraseMp3` to check `public/wall-audio/` before `.speech-cache/`, and added `outputFileTracingIncludes: { "/api/speech/say": ["./public/wall-audio/*.mp3"] }` in `next.config.ts`.
+   - Added `cartridges/wall-showcase.test.ts` and committed all 60 implementation + curated media/audio files explicitly by name (`579256e`).
+
+## Code's checks
+
+1. **Automated tests, typecheck & production build**
+   - **Where:** Repo root (`phase-1-kernel`).
+   - **Do:** Run `npm test`, `npm run typecheck`, and `npm run build`.
+   - **See:** All Vitest files green (including `wall-showcase.test.ts` verifying all 6 images + attribution, clean English, CSP lock, and all 42 clips returning `200` `X-Speech-Cache: HIT` under `NODE_ENV=production` with credentials unset), `0` TypeScript errors, all routes compiled cleanly.
+   - **Pass:** `npm test` passed `7/7` files (`24/24` tests in `530 ms`); `npm run typecheck` passed (`0` errors); `npm run build` compiled in `412 ms` and generated `17/17` routes cleanly.
+
+2. **`npm run wall:audio` idempotency**
+   - **Where:** Repo root after initial synthesis.
+   - **Do:** Run `npm run wall:audio` a second time.
+   - **See:** `42` already on disk, `0` synthesized, `$0.0000` new API spend.
+   - **Pass:** Printed `42 clips ready (42 already on disk, 0 reused from local cache, 0 synthesized via en-US-Chirp3-HD-Sulafat)`, `new API chars: 0, ~$0.0000`.
+
+3. **Live production server (`http://localhost:3000`, `NODE_ENV=production`) media, audio & cost-guard checks**
+   - **Where:** Running `npm run start` (`next start`) on `http://localhost:3000`.
+   - **Do:** Fetch `/wall`, `/api/speech/status`, all 6 `/wall-media/*.webp` URLs, all 42 `/api/speech/say` clips (for both `ipa=1` and `ipa=0`), one unbaked lab Hawaiian sentence, and one unapproved phrase.
+   - **See:** `/wall` `200` (`#f4f0e6`, `Wonder Wall`); `/api/speech/status` `200` (`cloudSpeechAllowed: false`); all 6 WebPs `200` `image/webp`; all `84/84` showcase audio requests `200` `audio/mpeg` `X-Speech-Cache: HIT`; unbaked lab sentence `503 PUBLIC_CLOUD_SPEECH_PAUSED`; unapproved phrase `404`.
+   - **Pass:** Every endpoint returned the exact expected status, content type, and cache header (`84/84` production `HIT`s totaling `2,352 KB` across 42 unique clips).
+
+4. **Embedded iframe script syntax, CSP meta tags, image inspection & repo hygiene**
+   - **Where:** `WALL_CARTRIDGES`, `public/wall-media/*.webp`, and git index.
+   - **Do:** Parse all 6 `<script>` bodies via Node `vm.Script`, verify injected CSP strings, verify `0` Hawaiian IPA triggers across all 42 lines, visually inspect all 6 WebPs on disk, and verify `git ls-files "*.png"` and `../quark`.
+   - **See:** Zero syntax errors, `img-src http://localhost:3000 data:; connect-src 'none';` on all 6, `0` Hawaiian IPA triggers, all 6 images sharp and authentic, zero tracked PNGs, `../quark` untouched.
+   - **Pass:** All checks passed cleanly.
+
+## Found, not built
+- `google-auth-library` v11 logs a deprecation notice during `npm run wall:audio` (`The keyFilename option is deprecated. Please use the auth object constructor instead.`) from `new GoogleAuth({ keyFile: named })` in `kernel/speech/google-cloud.ts` — nothing breaks for users.
+- `app/kernel-shell.tsx` already omitted the Hawaiian IPA pill from the default `/wall` voice bar (only the unused `.ipaToggle` class remained in CSS); wired the checkbox cleanly inside `?lab=1` — nothing breaks for users.
+
+## Your look
+
+Estimated time: **5 minutes** (production server is running now at `http://localhost:3000/wall`).
+
+1. **Priceless art & photography (`Look`, `Wonder`, `World`, `Story`, `Listen`):** Open `http://localhost:3000/wall` and click into each Inquiry tile (and optionally answer `Look` Layers 1–2 to branch into Hokusai's *The Great Wave*) — do the images load crisply inside each card with clean source and license attribution (also confirming live in-iframe rendering since Chrome DevTools was disconnected), and do they feel worthy of showing a parent what Quark is built for? **Pass □ Fail □ — if fail, what you saw**
+2. **Real reading voice (`Read it to me`):** On `http://localhost:3000/wall`, click *"Read it to me"* on `Wonder` (James Webb mirror), `Look` (*The School of Athens*), and `World` (*Pont du Gard*) — does `Sulafat` read every word smoothly and naturally with yellow phrase highlighting and zero butchered words? **Pass □ Fail □ — if fail, what you saw**
+3. **Harbor Market (`Boat`):** Open `Boat` on `http://localhost:3000/wall`, move the crate slider (and try switching between *Cedar Timber* and *Woven Rope*), and click *"Read it to me"* — does the clean-English trade prompt read cleanly and do the visual crate-counting mechanics still work? **Pass □ Fail □ — if fail, what you saw**
+4. **Distraction-free kid screen:** While any Cartridge is open on `http://localhost:3000/wall`, is the top bar still strictly `Back to wall` alone and is the voice bar clean (with the Hawaiian IPA engineering checkbox only inside `http://localhost:3000/wall?lab=1`)? **Pass □ Fail □ — if fail, what you saw**
+
+At the last stop, type `/wwc:close` to close and hold, or `/wwc:release` to close and release — either, typed clean, is your go for the look; name a failure without it.
