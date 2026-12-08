@@ -11,8 +11,8 @@
 | `family_id`, `child_id`, `device_id`, `guardian_id` | Per-cartridge HMAC-derived `childSeed` and `familySeed` (deterministic for sibling fairness and reproducible games, unlinkable across Cartridges) |
 | `nickname`, `birth_month`, `sex`, `email` | Coarse `readingBand` (`read_to`, `reads_alone`, `chapter_books`, `fluent`) and `ageBand` (integer age or grade band). **Kid screens and TTS never use nicknames.** |
 | `values_settings`, `blackballs`, `careful_about`, `statement` | Only pre-gated `assignment` payloads (`policy = 'passed'`) + Kernel-mediated `ai.tutor()` calls |
-| Raw microphone PCM or browser speech APIs | Clean transcribed text via Kernel's outer Hold-to-Talk bar (`hear`), and phrase-tracked read-along triggered via Kernel's *"Read it to me"* bar (`say`) |
-| External museum / Wikimedia URLs | Signed, short-lived Kernel/R2 URLs to approved `content_items` only |
+| Raw microphone PCM or browser speech APIs | Clean transcribed text via Kernel's outer Hold-to-Talk bar (`hear`), and calm printed-page audio playback triggered via Kernel's *"Read it to me"* bar (`say`) |
+| External museum / Wikimedia URLs | Same-origin Kernel media (`img-src ${origin} data:;` via validated `mediaOrigin` in `kernel:boot`) or signed, short-lived Kernel/R2 URLs to approved `content_items` only |
 
 ---
 
@@ -41,15 +41,16 @@
 ## 3. Typed `postMessage` Protocol (`kernel/bridge/protocol.ts`)
 
 ### Kernel → Cartridge (`KernelToCartridgeMessage`)
-- `kernel:boot` — delivers `{ protocolVersion, today, childSeed, familySeed, sharedDaysPlayed, readingBand, ageBand, settings, skills, state, revision, assignment }`.
+- `kernel:boot` — delivers `{ protocolVersion, today, childSeed, familySeed, sharedDaysPlayed, readingBand, ageBand, mediaOrigin?, settings, skills, state, revision, assignment }` (`mediaOrigin` is validated as a bare `http:`/`https:` origin for same-origin `/wall-media/` images; zero child PII).
 - `kernel:childInput` — delivers `{ text, inputMode: "talk" | "type" | "tap" }` when the child submits or speaks an answer via the outer Kernel bar.
-- `kernel:readProgress` — delivers `{ lineId, phraseIndex, playing }` so the Cartridge can optionally highlight the active phrase alongside the Kernel bar during read-along.
+- `kernel:readProgress` — optional playback progress signal `{ lineId, phraseIndex, playing }` (currently ignored by Wonder Wall Cartridges so text stays calm and unhighlighted like a printed page, per 8 Dec 2026 decision).
 - `kernel:judgeResult` — returns `{ requestId, verdict, fallbackUsed }`.
 - `kernel:commitAck` — returns `{ requestId, revision, sessionAction: "continue" | "slow_down" | "end_session" }`.
 
 ### Cartridge → Kernel (`CartridgeToKernelMessage`)
-- `cartridge:ready` — registers `{ title, readableLines, primaryLineId, inputConfig }` so the Kernel's *"Read it to me"* button knows the exact allowed lines on screen (preventing open speech-synthesis abuse).
+- `cartridge:ready` — registers `{ title, readableLines, primaryLineId, inputConfig }` (with optional exact `phrases[]` per `ReadableLine`) so the Kernel's *"Read it to me"* button knows the exact allowed lines on screen (preventing open speech-synthesis abuse).
 - `cartridge:updateLines` — updates `readableLines` and `inputConfig` when a new layer, hint, or market screen opens.
+- `cartridge:resize` — reports `{ height }` (finite positive number observed via `ResizeObserver` on the card) so `KernelShell` auto-sizes the sandboxed iframe cleanly (clamped to `320–2400 px`) without a trapped inner scrollbar.
 - `cartridge:judge` — asks the Kernel to judge a free-text answer against `{ prompt, acceptedAnswers, rubric, childAnswer, hintsShown }`.
 - `cartridge:commitTurn` — atomically saves `{ nextState, expectedRevision, event, reviewToSchedule? }`.
 - `cartridge:completeTile` — signals `{ reason: "done_today" | "handoff" | "paused", handoffLine?, dinnerQuestion? }`.

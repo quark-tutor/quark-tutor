@@ -4,6 +4,15 @@ Every product, architecture, and workflow decision `quark-tutor` rests on, newes
 
 ---
 
+## 8 December 2026: Calm unhighlighted reading, wide museum-scale Wonder Wall layout, auto-sizing iframe, and forgiving preview matching
+
+- **Calm printed-page reading (replaces moving yellow Read-Along highlighting):** Following direct child feedback at *Your look* (7 Dec 2026) that moving `#ffe58f` yellow phrase highlighting during playback is distracting and unwanted, removed active-phrase yellow highlighting across all Cartridges so card text stays completely still and calm like a printed page while *"Read it to me"* / *"Stop"* plays `Sulafat` cleanly over HTTP `206` byte-range audio.
+- **Wide screen, large immediate artwork, click-to-zoom, and zero trapped inner scrollbar (replaces `960px` shell, `290px` image cap, and fixed `580px` iframe height):** Widened `.shell` to `1200px`, raised default `.visual-img` cap to `520px` (with tighter frame padding, cropped `1280×628` Bach BWV 1087 close-up on `Listen`, and inline click-to-zoom on every Inquiry card), and added `ResizeObserver`-driven `cartridge:resize` messages so `KernelShell` dynamically sizes each iframe to fit its card cleanly without a trapped scrollbar (Fix Rounds 1 & 2, 7 Dec 2026).
+- **Plain-English `Listen` Layer 2 with audible clash comparison, clean clues, and forgiving `$0` matching:** Replaced music-theory jargon in `Listen` Layer 2 with a direct audible comparison (`Play Two-Voice Round` beside `Play a Clashing Tune`), removed the misdirected status banner underneath `#clues`, and upgraded `judgeByWordRule` with contraction expansion, stop-word filtering, stemming, and concise concept groups so natural human answers pass reliably on the `$0` public preview (Fix Round 1, 7 Dec 2026).
+- **Stop 2 (*Your look*) accepted:** Brandon typed `"/wwc:release"` cleanly at `04:51` (`2026-12-08`), passing Fix Round 2 checks 1–3 across calm unhighlighted reading, wide `1200px` / large `520px` artwork + click-to-zoom, and auto-sized zero-scrollbar cards.
+
+---
+
 ## 7 December 2026: Wonder Wall public showcase (`/wall`) — real public-domain art & technology images and pre-baked reading voice
 
 - **Showcase priceless art and human engineering with real images and real voice:** Before pointing `quarktutor.org` live, upgrade the `/wall` preview so visitors experience real public-domain museum art, photography, and classic book illustration (served from Quark's own origin inside the Cartridge sandbox with license attribution and zero third-party image requests) alongside pre-generated static `Sulafat` Read-Along audio (`public/wall-audio/`) at \$0 runtime API cost.
