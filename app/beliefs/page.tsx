@@ -7,6 +7,7 @@ export const metadata: Metadata = {
   title: "Beliefs & Parent Authority",
   description:
     "Why parents should never trust a tutor that hides its worldview, Quark Tutor's non-negotiable anti-brainwashing floor, and how guardians control contested topics.",
+  alternates: { canonical: "/beliefs" },
 };
 
 export default function BeliefsPage() {

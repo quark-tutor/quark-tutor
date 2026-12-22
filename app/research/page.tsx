@@ -13,6 +13,7 @@ export const metadata: Metadata = {
   title: "Research & Design Principles",
   description:
     "Quark Tutor's eight evidence-grounded Core Design Principles and concise, conclusions-first cognitive science entries with primary source links.",
+  alternates: { canonical: "/research" },
 };
 
 export default function ResearchIndexPage() {

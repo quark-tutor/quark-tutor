@@ -26,6 +26,7 @@ export async function generateMetadata({ params }: ConceptPageProps): Promise<Me
   return {
     title: `${concept.title} — Research`,
     description: concept.conclusion,
+    alternates: { canonical: `/research/${concept.slug}` },
   };
 }
 
