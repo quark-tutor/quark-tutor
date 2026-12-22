@@ -4,6 +4,12 @@ Every product, architecture, and workflow decision `quark-tutor` rests on, newes
 
 ---
 
+## 21 December 2026: Released to `main` (`430c5f6`)
+
+- **Released to `main`, 21 December 2026:** live Vercel deployment, canonical metadata and domain redirects (`docs/vercel-launch-slice.md`, plus the prior release's records commit `f05a80e`, 6 commits fast-forwarded `b1d908f..430c5f6`). Brandon typed `"go"` with two additions at Stop 1, `"/wwc:release"` at Stop 2 (21:09), and `"Go"` at the release stop (21:13). This is the third and last slice of *The public website (quarktutor.org)*, so the project is live.
+
+---
+
 ## 21 December 2026: `https://quarktutor.org` is the one canonical address, on Vercel with no secrets
 
 - **One canonical address:** `https://quarktutor.org` (bare apex, no `www.`). `www.quarktutor.org`, `quark-tutor.org`, `www.quark-tutor.org`, `quark-ai.org` and `www.quark-ai.org` all `301` to it (`docs/vercel-launch-slice.md`, *Decided already*).
