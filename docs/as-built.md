@@ -4,6 +4,24 @@ What exists in `quark-tutor` right now, newest first. Updated at every `/wwc:clo
 
 ---
 
+## 21 December 2026: `https://quarktutor.org` is live, with its canonical address, `robots.txt`, sitemap, and duplicate-index guard (`phase-1-kernel`)
+
+**Where it stands:** the public site is live at **[https://quarktutor.org](https://quarktutor.org)**, deployed by Vercel from `main` (`b1d908f`). The canonical address, `robots.txt`, sitemap and `vercel.app` guard below are closed on `phase-1-kernel` and wait for the next release. `npm test` passes (`8/8` files, `31/31` tests), `npm run typecheck` has `0` errors, and `npm run build` is clean. No Supabase project or R2 bucket is connected yet, and `../quark` (v1 live) is untouched. This is the third and last slice of *The public website (quarktutor.org)*; the board has no slice at *next*.
+
+### What is on the internet (set up by Brandon, 21 Dec 2026; checked the same day)
+- **Hosting:** Vercel (Hobby plan) builds and publishes every push to `main` automatically, and builds a preview, behind Vercel's sign-in, for every push to another branch. It holds no secret environment variables.
+- **Domains:** `quarktutor.org` (bare apex) is the site. `www.quarktutor.org`, `quark-tutor.org`, `www.quark-tutor.org`, `quark-ai.org` and `www.quark-ai.org` answer `301` to it over HTTPS and keep the page path.
+- **Cost guard in production:** `/api/speech/status` reports `cloudSpeechAllowed: false`. The 42 baked clips play at `$0`, byte-identical to `public/wall-audio/`; an unbaked phrase and `/api/speech/hear` answer `503` (`PUBLIC_CLOUD_SPEECH_PAUSED`).
+
+### What was added on `phase-1-kernel` (21 Dec 2026)
+- **One canonical address (`app/site-url.ts`, `app/layout.tsx`, the five public pages):** `SITE_URL` feeds `metadataBase`, the sitemap and `robots.txt`. Each public page names its own canonical path, and the layout carries only the OpenGraph defaults (`siteName`, `type`), so a page can never inherit another page's address.
+- **`/robots.txt` and `/sitemap.xml` (`app/robots.ts`, `app/sitemap.ts`):** crawling is allowed except `/api/`; the sitemap lists 12 pages, with the 8 research pages read from `RESEARCH_CONCEPTS`.
+- **Duplicate-index guard (`next.config.ts`):** `X-Robots-Tag: noindex` is sent only when the host is a `*.vercel.app` address.
+- **Tests (`app/site-metadata.test.ts`):** 6 tests cover all of the above.
+- **Repository:** the GitHub homepage link is `https://quarktutor.org`, and `.claude/settings.json` (turns on the `wwc` plugin) is tracked.
+
+---
+
 ## 8 December 2026: Wonder Wall preview showcase — real public-domain images, same-origin CSP, and pre-baked static `Sulafat` voice (`phase-1-kernel`)
 
 **Where it stands:** `phase-1-kernel` was released to `main` on 8 December 2026 at commit `b1d908f` (`b1d908fb2cae2424ece5913ae72e36564ca79df6`) on public repository `https://github.com/quark-tutor/quark-tutor`. `/wall` now showcases six clean-English tiles (`Look · Wonder · Listen · World · Story · Boat`) with six curated public-domain / CC0 WebP artworks and photographs (`public/wall-media/`, `959 KB`), strict null-origin `<iframe sandbox="allow-scripts">` single-origin `img-src` CSP (`connect-src 'none'`), `42` pre-baked static `en-US-Chirp3-HD-Sulafat` MP3 files (`public/wall-audio/`, `2,437.9 KB`) served with HTTP `200`/`206` byte-range support and `X-Speech-Cache: HIT` at `$0` runtime cost in production, calm unhighlighted printed-page playback, a widened `1200px` shell with `520px` default artwork, click-to-zoom, `ResizeObserver`-driven `cartridge:resize` auto-sizing, plain-English `Listen` Layer 2 with audible clash comparison, and a forgiving `$0` word-rule matcher (`npm test` `7/7` files / `25/25` tests, `npm run typecheck` `0` errors, `npm run build` `17/17` routes, zero tracked PNGs). **No Vercel deployment, GoDaddy DNS cutover, Supabase project, or R2 bucket connected yet**, and **`../quark` (v1 live) completely untouched**. Next up: *Live Vercel deployment & domain redirects (`quarktutor.org`)*.

@@ -4,6 +4,15 @@ Every product, architecture, and workflow decision `quark-tutor` rests on, newes
 
 ---
 
+## 21 December 2026: `https://quarktutor.org` is the one canonical address, on Vercel with no secrets
+
+- **One canonical address:** `https://quarktutor.org` (bare apex, no `www.`). `www.quarktutor.org`, `quark-tutor.org`, `www.quark-tutor.org`, `quark-ai.org` and `www.quark-ai.org` all `301` to it (`docs/vercel-launch-slice.md`, *Decided already*).
+- **No secret environment variables on Vercel in this phase:** the 42 `/wall` clips play from `public/wall-audio/` at `$0`, and paid cloud speech stays paused in production (same brief).
+- **Two additions at Stop 1:** Brandon typed *"go — also set the GitHub repository homepage link to https://quarktutor.org and commit .claude/settings.json by name."* The homepage link had pointed at `quark-tutor.vercel.app`.
+- **Builder's call, said at Stop 1:** the `noindex` rule uses Next's documented `host` match in place of the brief's `header` match on `host`. It covers the same addresses and also ignores a port or capital letters.
+
+---
+
 ## 8 December 2026: Released to `main` (`b1d908f`)
 
 - **Released to `main`, 8 December 2026:** Wonder Wall preview showcase (`docs/wall-showcase-slice.md`, plus the prior release's records commit `31dd90a`, 9 commits fast-forwarded `b019812..b1d908f` on `https://github.com/quark-tutor/quark-tutor`). Brandon typed `"Go"` at Stop 1, directed Fix Rounds 1 & 2 from *Your look*, typed `"/wwc:release"` cleanly at Stop 2 (*Your look*, `04:51`), and typed `"go"` at the release stop (`05:00`).
