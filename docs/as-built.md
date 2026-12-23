@@ -4,6 +4,36 @@ What exists in `quark-tutor` right now, newest first. Updated at every `/wwc:clo
 
 ---
 
+## 22 December 2026: its own test database and R2 bucket, the migrations workflow, and the storage code to reach them (`phase-1-kernel`)
+
+**Where it stands:** `quark-tutor` has its own test database (`quark-tutor-test`, Supabase) and its own R2 bucket (`quark-tutor-test`), and the code to reach both. `0001_kernel_foundation.sql` was applied to the test database by GitHub Actions on 22 December 2026, and `npm run storage:smoke` proved Postgres, the grants, Row-Level Security and R2 end to end (23 of 23 checks). The job was closed on 23 December 2026 on `phase-1-kernel` and is not yet on `main`, which stays at `430c5f6` until the next release. `npm test` passes (`11/11` files, `68/68` tests), `npm run typecheck` has `0` errors, and `npm run build` is clean (`19/19` pages). Nothing on screen changed: no page reads the database or the bucket yet, and Vercel holds no Supabase or R2 variable. No live database or live bucket exists, and `../quark` (v1 live) and both of its databases are untouched. Next in *The Wonder Wall & Tutor Kernel*: *Live multi-provider answer judge, hints-never-answers & turn persistence*.
+
+### What exists outside the repository (set up by Brandon and the chat, 22 Dec 2026)
+- **Supabase:** project `quark-tutor-test`, in its own Free organization (`us-west-2`), separate from Quark v1's. It holds the 22 tables and 13 month partitions of `0001`, and no rows.
+- **GitHub:** the repository secret `SUPABASE_DB_URL_TEST`, and the environment `supabase-live`, which only `main` may use and which holds no secret.
+- **Cloudflare R2:** bucket `quark-tutor-test`, with a public development URL. It is empty.
+- **This computer:** an untracked env file holds the test target's variables; `.env.example` lists all of them.
+
+### What was added on `phase-1-kernel` (22 Dec 2026)
+- **Migrations workflow (`.github/workflows/migrations.yml`, the *Migrations* line in `CLAUDE.md`):** a push of a `phase-*` branch that changes `supabase/migrations` applies it to `quark-tutor-test`, after the tests pass on GitHub. A push of `main` runs the live job, which today runs the tests and ends with a warning, because `SUPABASE_DB_URL_LIVE` is not set.
+- **Schema (`supabase/migrations/0001_kernel_foundation.sql`, `docs/02-kernel-cartridge-contract.md` Section 2):**
+  - `domains text[]` on skills, Cartridges and units, and `subject_tags text[]` on units, each with a GIN index.
+  - `cartridges.kind` (`exploration | practice | course | benchmark`). Only an `exploration` Cartridge or unit may name no skill: a table check on Cartridges, and the `enforce_curriculum_unit_skill_keys()` trigger on units.
+  - `children.omakase_tier` (`appetizer | focused | full`), `learning_events.mode` (`explore | teach | practice | check | benchmark`), `skill_states.place` (`not_yet | practicing | checked | verified`).
+  - 13 month partitions of `learning_events`, `2026_12` through `2027_12`.
+- **Who can reach a table (the same two files):** Row-Level Security is on all 22 tables and the 13 partitions, with read-only policies. The grants are explicit: `anon` (a bare publishable key) holds nothing, `authenticated` (a signed-in guardian) holds `select` only, and `service_role` (the server's secret key) reads and writes. The migration fails itself if a `public` table lacks Row-Level Security or a client role holds more than that.
+- **Target guard (`kernel/env/target.ts`):** prints `Target: test (<host>)` or `Target: LIVE (<host>)` and refuses to continue when the env file and `QUARK_TARGET` disagree. `scrubSecrets` removes keys and connection strings from error text.
+- **Supabase server clients (`kernel/db/supabase.ts`):** `createPublishableSupabaseClient()` and `createServiceSupabaseClient()`, server-only. They name a missing variable only when called, so a build with no variables stays clean.
+- **R2 client (`kernel/storage/r2.ts`):** a dependency-free Signature Version 4 client (`node:crypto` and `fetch`): `putR2Object`, `getR2Object`, `headR2Object`, `deleteR2Object`, `publicR2Url`.
+- **Smoke (`scripts/storage-smoke.mts`, `npm run storage:smoke`):** 23 checks against the test database and bucket, leaving nothing behind. `storage:smoke:live` is defined and has never been run.
+- **Tests:** 37 new (`kernel/env/target.test.ts` 16, `kernel/db/supabase.test.ts` 4, `kernel/storage/r2.test.ts` 17).
+
+### What is NOT built yet
+- No page reads or writes the database or the bucket: the judge and the database-backed `/wall` are the next two slices on `docs/board.md`.
+- No live Supabase project and no live R2 bucket.
+
+---
+
 ## 21 December 2026: `https://quarktutor.org` is live, with its canonical address, `robots.txt`, sitemap, and duplicate-index guard (`phase-1-kernel`)
 
 **Where it stands:** the public site is live at **[https://quarktutor.org](https://quarktutor.org)**, deployed by Vercel from `main`. `phase-1-kernel` was released to `main` on 21 December 2026 at commit `430c5f6` (`430c5f6d21cb6e527b7526875f6de4c20b489ec4`), and the canonical address, `robots.txt`, sitemap and `vercel.app` guard below were checked on the live site after the push. `npm test` passes (`8/8` files, `31/31` tests), `npm run typecheck` has `0` errors, and `npm run build` is clean. No Supabase project or R2 bucket is connected yet, and `../quark` (v1 live) is untouched. This is the third and last slice of *The public website (quarktutor.org)*; the board has no slice at *next*.

@@ -2,7 +2,7 @@
 
 **An open, zero-profit tutoring platform that helps parents give their children a rich, challenging, personalized education at home—built on a small Trusted Kernel, hermetically sandboxed Educational Cartridges, and a shared Open Curriculum Commons.**
 
-- **Status (21 Dec 2026):** Live at **[https://quarktutor.org](https://quarktutor.org)**: the public mission (`/`), research principles and concepts (`/research`), parent authority (`/beliefs`), and the Wonder Wall preview (`/wall`, with real public-domain images and 42 pre-baked voice clips at `$0` runtime cost). Its canonical address, `robots.txt`, sitemap and duplicate-index guard were released to `main` (`430c5f6`), which completes *The public website (quarktutor.org)* (`docs/as-built.md`).
+- **Status (23 Dec 2026):** Live at **[https://quarktutor.org](https://quarktutor.org)**: the public mission (`/`), research principles and concepts (`/research`), parent authority (`/beliefs`), and the Wonder Wall preview (`/wall`, with real public-domain images and 42 pre-baked voice clips at `$0` runtime cost). Built on `phase-1-kernel` and waiting for the next release to `main`: Quark Tutor's own test database and R2 bucket, the migrations workflow, and the storage code that reaches them; no page uses them yet (`docs/as-built.md`).
 - **Primary domain:** [`quarktutor.org`](https://quarktutor.org) (`quark-tutor.org` and `quark-ai.org` redirect via `301`)
 - **Code license:** [MIT](LICENSE)
 - **Documentation & shared curriculum license:** [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)

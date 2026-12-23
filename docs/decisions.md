@@ -4,6 +4,20 @@ Every product, architecture, and workflow decision `quark-tutor` rests on, newes
 
 ---
 
+## 23 December 2026: Explicit Data API grants, Row-Level Security on every partition, and a throwaway sign-in in the storage smoke
+
+Builder's calls, made in the storage plumbing job on 22 December 2026 and said at its plate (`docs/reports/2026-12-22-supabase-r2.md`). Brandon typed `/wwc:release` at the plate at 05:07 on 23 December 2026, clean, with no failure named.
+
+- **`0001` carries explicit grants (replaces the brief's assumption that Supabase exposes a new table by default):** `anon` holds nothing, `authenticated` holds `select` on the 22 tables, and `service_role` holds `select`, `insert`, `update` and `delete`. Since 30 May 2026 a new Supabase project lets no role reach a `public` table over the Data API until a migration grants it, the secret key included. The posture is the one Quark v1 settled in its own grants migration (read only). So a bare publishable key is refused outright, "0 rows without error" holds for a signed-in caller, and a client write is refused at the grant, before Row-Level Security.
+- **Row-Level Security is on the 13 month partitions as well as the 22 tables:** each partition is a `public` table in its own right, and the parent's policy does not cover a partition queried directly. Every month added later needs its own `enable row level security`.
+- **Every new table needs its own grant and its own `enable row level security`, in the migration that creates it.** `0001` ends with a check that fails the migration if a `public` table lacks Row-Level Security, if `anon` holds any table privilege, or if `authenticated` holds more than `select`.
+- **The storage smoke signs in one throwaway user:** `zz-storage-smoke-<uuid>@quarktutor.org`, a made-up address, created already confirmed through the admin API and deleted in cleanup. With `anon` holding nothing, only a signed-in caller can show the Row-Level Security result.
+- **`enforce_curriculum_unit_skill_keys()` is `security definer`,** so it always reads the parent Cartridge whatever Row-Level Security shows the writer; clients cannot call it.
+- **R2 requests ask for stored bytes as they are** (`accept-encoding: identity`, unsigned): with fetch's default gzip offer, R2 answered `HEAD` for a text object with no `Content-Length`.
+- **`docs/02`'s Design Rule (replaces "every Cartridge maps onto at least one canonical skill"):** every rigorous Cartridge (`practice`, `course`, `benchmark`) does; a Wonder Wall `exploration` Cartridge may name none.
+
+---
+
 ## 22 December 2026: Dedicated test Supabase + Cloudflare R2 setup, multi-domain tagging, and full-table RLS
 
 - **Dedicated `quark-tutor-test` Supabase (Free org) and Cloudflare R2 `quark-tutor-test` bucket (*Before the job*):** Set up `quark-tutor-test` inside a separate \$0 Free Supabase organization (`us-west-2`, leaving Quark v1's \$25/mo Pro org completely untouched), saved `SUPABASE_DB_URL_TEST` on GitHub (`quark-tutor/quark-tutor`) with a `main`-only `supabase-live` environment rule, and created a dedicated Cloudflare R2 `quark-tutor-test` bucket (`WNAM`, bucket-scoped Read & Write token + `r2.dev` public development URL) so the storage plumbing slice verifies both Postgres and R2 end-to-end (Brandon, 22 Dec 2026: *"1 we can set up both supabase and cloudflare so the brief has both available."*).
