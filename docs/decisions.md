@@ -4,6 +4,13 @@ Every product, architecture, and workflow decision `quark-tutor` rests on, newes
 
 ---
 
+## 22 December 2026: Dedicated test Supabase + Cloudflare R2 setup, multi-domain tagging, and full-table RLS
+
+- **Dedicated `quark-tutor-test` Supabase (Free org) and Cloudflare R2 `quark-tutor-test` bucket (*Before the job*):** Set up `quark-tutor-test` inside a separate \$0 Free Supabase organization (`us-west-2`, leaving Quark v1's \$25/mo Pro org completely untouched), saved `SUPABASE_DB_URL_TEST` on GitHub (`quark-tutor/quark-tutor`) with a `main`-only `supabase-live` environment rule, and created a dedicated Cloudflare R2 `quark-tutor-test` bucket (`WNAM`, bucket-scoped Read & Write token + `r2.dev` public development URL) so the storage plumbing slice verifies both Postgres and R2 end-to-end (Brandon, 22 Dec 2026: *"1 we can set up both supabase and cloudflare so the brief has both available."*).
+- **Multi-domain / multi-subject array tagging on skills, cartridges, and curriculum units:** Real topics rarely fit cleanly into one domain box (e.g., *Pont du Gard* spans Roman history, European geography, and structural physics). Use `text[]` array columns (`domains` and `subject_tags`, indexed with `GIN`) across `skills`, `cartridges`, and `curriculum_units` rather than a single rigid domain/subject column, paired with `cartridges.kind` (`'exploration' | 'practice' | 'course' | 'benchmark'`), optional `skill_keys` on `'exploration'` units, `children.omakase_tier` (`'appetizer' | 'focused' | 'full'`), `'not_yet' | 'practicing' | 'checked' | 'verified'` on `skill_states.place`, `learning_events` monthly partitions through `2027-12`, and Row-Level Security enabled on every `public` table (Brandon, 22 Dec 2026: *"2. those schema look fine. there's a good chance that some topics will have multiple subject types. rarely does information fall cleanly into just one domain"*).
+
+---
+
 ## 21 December 2026: Released to `main` (`430c5f6`)
 
 - **Released to `main`, 21 December 2026:** live Vercel deployment, canonical metadata and domain redirects (`docs/vercel-launch-slice.md`, plus the prior release's records commit `f05a80e`, 6 commits fast-forwarded `b1d908f..430c5f6`). Brandon typed `"go"` with two additions at Stop 1, `"/wwc:release"` at Stop 2 (21:09), and `"Go"` at the release stop (21:13). This is the third and last slice of *The public website (quarktutor.org)*, so the project is live.
