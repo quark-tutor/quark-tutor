@@ -267,6 +267,9 @@ describe("object calls over a stand-in network", () => {
     expect(object?.contentLength).toBe(9);
     expect(found.calls[0].init.method).toBe("GET");
     expect(found.calls[0].init.body).toBeUndefined();
+    // The stored bytes are asked for as they are, and that header stays out of the signature.
+    expect(headersOf(found.calls[0])["accept-encoding"]).toBe("identity");
+    expect(headersOf(found.calls[0]).authorization).toContain("SignedHeaders=host;x-amz-content-sha256;x-amz-date,");
 
     const missing = network(() => new Response("<Error><Code>NoSuchKey</Code></Error>", { status: 404 }));
     expect(await getR2Object("__smoke/gone.txt", missing.deps)).toBeNull();

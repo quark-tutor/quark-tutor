@@ -210,7 +210,10 @@ async function send(
   const doFetch = deps.fetch ?? fetch;
   return doFetch(signed.url, {
     method,
-    headers: signed.headers,
+    // Ask for the bytes exactly as stored. Left to its default, fetch offers gzip, and R2 then
+    // answered HEAD for a text object with no Content-Length (seen 22 December 2026); with
+    // identity it sends the stored length. Sent unsigned, because a proxy may rewrite this header.
+    headers: { ...signed.headers, "accept-encoding": "identity" },
     body: options.body ? Buffer.from(options.body) : undefined,
     cache: "no-store",
   });
