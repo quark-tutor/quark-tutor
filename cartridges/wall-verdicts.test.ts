@@ -52,6 +52,8 @@ function fakeElement(id = ""): FakeElement {
 }
 
 function mount(id: WallCartridgeSpec["id"]) {
+  // The Cartridge's clock, moved by the test.
+  const clock = { now: 1_000_000 };
   const spec = WALL_CARTRIDGES.find((c) => c.id === id)!;
   const script = spec.srcDoc.match(/<script>([\s\S]*?)<\/script>/)![1];
   const posted: Posted[] = [];
@@ -87,6 +89,7 @@ function mount(id: WallCartridgeSpec["id"]) {
     setInterval: () => 1,
     clearInterval: () => undefined,
     setTimeout: () => 1,
+    Date: { now: () => clock.now },
   });
   new vm.Script(script, { filename: `${id}.srcdoc.js` }).runInContext(context);
 
@@ -97,6 +100,9 @@ function mount(id: WallCartridgeSpec["id"]) {
 
   const kernel = {
     posted,
+    wait(ms: number) {
+      clock.now += ms;
+    },
     judges: () => of("cartridge:judge") as Judge[],
     commits: () => of("cartridge:commitTurn") as Commit[],
     status: () => (element("status-msg").style.display === "none" ? null : element("status-msg").textContent),
@@ -279,6 +285,33 @@ describe("Inquiry Cartridges — what a child sees for each of the judge's five 
     expect(state(thinking).layerCleared).toBe(false);
     const commit = wonder.guess("it folds to fit the rocket", "right");
     expect(commit?.event).toMatchObject({ outcome: "right", hintsUsed: 2 });
+  });
+
+  it("times a turn from the question being shown to the child's answer, not to the judge's reply", () => {
+    const wonder = mount("wonder");
+    wonder.boot();
+
+    // A quick guess, and a judge that takes 1.4 seconds over it: the child still took 0.5 seconds.
+    wonder.wait(500);
+    wonder.answer("gold");
+    wonder.wait(1_400);
+    expect(wonder.verdict("not_yet")?.event.durationMs).toBe(500);
+
+    // The next turn is timed from that verdict (the clue being shown), again up to the answer.
+    wonder.wait(9_000);
+    wonder.answer("so it can fold to fit the rocket");
+    wonder.wait(2_900);
+    expect(wonder.verdict("right")?.event.durationMs).toBe(9_000);
+
+    // An answer that is not a guess restarts the clock without saving a turn.
+    const story = mount("story");
+    story.boot();
+    story.wait(4_000);
+    story.guess("idk", "not_a_guess");
+    story.wait(700);
+    story.answer("pebbles");
+    story.wait(1_000);
+    expect(story.verdict("right")?.event.durationMs).toBe(700);
   });
 
   it("never scolds: no line a child can be shown for a verdict says wrong, incorrect or not yet", () => {

@@ -9,6 +9,7 @@ import {
   DEFAULT_ANTHROPIC_MODEL,
   DEFAULT_GEMINI_MODEL,
   FAILOVER_NEEDS_MS,
+  FAILOVER_RESERVE_MS,
   ModelCallError,
   resolveJudgeProviders,
   type ModelProvider,
@@ -291,20 +292,36 @@ describe("completeJson: budget and failover", () => {
     expect(result.attempts[0].fault?.kind).toBe("refusal");
   });
 
-  it("cuts a slow primary off early enough to leave the backup 900 ms, and the backup answers inside the budget", async () => {
+  it("cuts a slow primary off a full second before the budget ends, and the backup answers inside it", async () => {
+    expect(FAILOVER_RESERVE_MS).toBeGreaterThan(FAILOVER_NEEDS_MS);
     const anthropic = mockFetch("hang");
     const gemini = mockFetch(json(geminiReply(JSON.stringify(ANSWER))));
     const pending = completeJson(both(anthropic, gemini), REQUEST, { budgetMs: 3_000, parse });
 
-    await vi.advanceTimersByTimeAsync(3_000 - FAILOVER_NEEDS_MS - 1);
+    await vi.advanceTimersByTimeAsync(3_000 - FAILOVER_RESERVE_MS - 1);
     expect(gemini.calls).toHaveLength(0);
     await vi.advanceTimersByTimeAsync(1);
 
     const result = await pending;
     expect(anthropic.calls[0].signal.aborted).toBe(true);
     expect(result.served?.provider).toBe("gemini");
-    expect(result.attempts[0]).toMatchObject({ provider: "anthropic", ok: false, ms: 2_100, fault: { kind: "timeout" } });
+    expect(result.attempts[0]).toMatchObject({ provider: "anthropic", ok: false, ms: 2_000, fault: { kind: "timeout" } });
     expect(result.ms).toBeLessThanOrEqual(3_000);
+  });
+
+  it("still tries the backup when the primary's cut-off fires late, as a real timer does", async () => {
+    // The clock the adapter reads runs 60 ms ahead of its timers once the primary has been cut off.
+    let late = 0;
+    const anthropic = mockFetch("hang");
+    const gemini = mockFetch(json(geminiReply(JSON.stringify(ANSWER))));
+    const pending = completeJson(both(anthropic, gemini), REQUEST, { budgetMs: 3_000, parse, now: () => Date.now() + late });
+    await vi.advanceTimersByTimeAsync(1_999);
+    late = 60;
+    await vi.advanceTimersByTimeAsync(1);
+    const result = await pending;
+    expect(result.attempts[0].fault?.kind).toBe("timeout");
+    expect(gemini.calls).toHaveLength(1);
+    expect(result.served?.provider).toBe("gemini");
   });
 
   it("gives up at the budget when both providers hang, having tried each once", async () => {
@@ -316,8 +333,8 @@ describe("completeJson: budget and failover", () => {
     expect(result.value).toBeNull();
     expect(result.served).toBeNull();
     expect(result.attempts.map((a) => [a.provider, a.fault?.kind, a.ms])).toEqual([
-      ["anthropic", "timeout", 2_100],
-      ["gemini", "timeout", 900],
+      ["anthropic", "timeout", 2_000],
+      ["gemini", "timeout", 1_000],
     ]);
     expect(result.ms).toBe(3_000);
   });

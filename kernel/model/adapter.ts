@@ -8,7 +8,9 @@ import { costUsd, hasPrice } from "./prices";
 //
 //   - Each call has its own timeout, enforced with an AbortSignal.
 //   - With more than one provider, a call that errors, times out or cannot be read is tried once
-//     more on the next provider, as long as FAILOVER_NEEDS_MS of the budget is left.
+//     more on the next provider, as long as FAILOVER_NEEDS_MS of the budget is left. A provider
+//     with a backup behind it is cut off FAILOVER_RESERVE_MS before the budget ends, so a slow
+//     primary still leaves its backup time to answer.
 //   - Every call reports exactly what it used and cost (kernel/model/prices.ts), including a call
 //     that failed after the model had already answered.
 //
@@ -30,6 +32,10 @@ const GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/models
 
 // A backup provider is only worth trying with this much of the budget left.
 export const FAILOVER_NEEDS_MS = 900;
+// What a provider leaves the backup behind it. It is more than FAILOVER_NEEDS_MS because a timer
+// never fires early and often fires a few milliseconds late: cut off at exactly 900 ms before the
+// end, a slow primary would leave its backup 890 ms and the backup would never be tried.
+export const FAILOVER_RESERVE_MS = 1_000;
 
 export type ModelUsage = {
   provider: ProviderName;
@@ -368,7 +374,7 @@ export type CompleteJsonOptions<T> = {
 
 // Try each provider in order until one gives an answer `parse` accepts, never running past
 // `budgetMs` in total. While a backup is still to come, the provider in front of it is cut off
-// early enough to leave the backup FAILOVER_NEEDS_MS; a backup is skipped when less than that is left.
+// FAILOVER_RESERVE_MS before the end; a backup is skipped when less than FAILOVER_NEEDS_MS is left.
 export async function completeJson<T>(
   providers: readonly ModelProvider[],
   request: Omit<CompleteJsonRequest, "timeoutMs" | "signal">,
@@ -383,7 +389,7 @@ export async function completeJson<T>(
     const left = options.budgetMs - (now() - start);
     if (left <= 0 || (i > 0 && left < FAILOVER_NEEDS_MS)) break;
     const backupFollows = i < providers.length - 1;
-    const timeoutMs = backupFollows && left > FAILOVER_NEEDS_MS ? left - FAILOVER_NEEDS_MS : left;
+    const timeoutMs = backupFollows && left > FAILOVER_RESERVE_MS ? left - FAILOVER_RESERVE_MS : left;
 
     const began = now();
     const attempt: ModelAttempt = { provider: provider.name, model: provider.model, ok: false, ms: 0, fault: null, usage: null };

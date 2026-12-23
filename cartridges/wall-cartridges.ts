@@ -268,6 +268,7 @@ function buildInquirySrcDoc(word: string, cartridgeId: string, unit: InquiryUnit
     let pendingGuess = "";
     let pendingMode = "talk";
     let pendingJudgeId = "";
+    let pendingElapsed = 0;
     let synthCtx = null;
 
     function activeLayers() {
@@ -625,6 +626,9 @@ function buildInquirySrcDoc(word: string, cartridgeId: string, unit: InquiryUnit
       if (msg.type === "kernel:childInput" && !state.layerCleared && !pendingJudgeId) {
         pendingGuess = msg.payload.text;
         pendingMode = msg.payload.inputMode || "talk";
+        // How long the child took: from the question (or the last clue) being shown to this answer.
+        // The time the judge then takes is the judge's, not the child's.
+        pendingElapsed = Date.now() - openedAt;
         const L = activeLayers()[state.layerIndex];
         const judgeId = "j-" + Date.now() + "-" + Math.random().toString(36).slice(2, 8);
         pendingJudgeId = judgeId;
@@ -649,7 +653,7 @@ function buildInquirySrcDoc(word: string, cartridgeId: string, unit: InquiryUnit
         const L = layers[state.layerIndex];
         // An answer to a clue only counts as one while a clue is showing.
         const v = msg.payload.verdict === "hint" && state.hintsShown === 0 ? "not_yet" : msg.payload.verdict;
-        const elapsed = Date.now() - openedAt;
+        const elapsed = pendingElapsed;
         openedAt = Date.now();
 
         if (v === "not_a_guess") {

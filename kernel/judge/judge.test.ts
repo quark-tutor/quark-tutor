@@ -161,7 +161,7 @@ describe("judgeAnswer", () => {
   });
 
   it("falls back to the word rule, saying so, when no model gives a verdict", async () => {
-    const anthropic = provider("anthropic", new ModelCallError("timeout", "no reply within 2100 ms"));
+    const anthropic = provider("anthropic", new ModelCallError("timeout", "no reply within 2000 ms"));
     const gemini = provider("gemini", { reason: "?", verdict: "perhaps" });
     const right = await judgeAnswer({ ...INPUT, childAnswer: "It folds up so it fits inside a rocket" }, { providers: [anthropic, gemini], cloudAllowed: true });
     expect(right).toMatchObject({ verdict: "right", source: "word-rule", fallbackUsed: true, reason: null });
