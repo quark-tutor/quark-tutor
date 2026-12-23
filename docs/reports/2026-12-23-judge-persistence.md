@@ -121,6 +121,11 @@ Checks 1 to 7 are on the local dev server (`http://localhost:3000/wall?lab=1`), 
    - *Do:* on Boat, by script, send wrong totals a quarter-second apart. *See:* `slow_down`, `slow_down`, `end_session` (the session's fourth rushed turn: the first was on Wonder); the Cartridge closes and the wall pauses. **Pass.** `16-paired-rushing-ends-session.png`
    - *Do:* `npm run judge:smoke -- --cleanup-only`. *See:* what the database held: 2 sessions, ended as `child_left` (the reload) and `rushing`; `boat` at revision 4, `wonder` at revision 1; 5 turns, 4 of them rushed; the skill at `practicing` after 4 attempts; 2 ledger lines with the device set; then 0 rows left. **Pass.**
 
+Checks 10 and 11 were taken at 08:30 on 23 December, after the close and the release: the read-back named both as not checked, and it was right. They are on the same production build (`http://localhost:3100/wall?lab=1`).
+
+10. **Audio stops when rushing ends the session.** *Where:* the Boat tile, with "Read it to me" playing its 6.38-second clip. *Do:* by script, send wrong totals a quarter-second apart until the session ends. *See:* before the last answer the clip is playing at 0.48 seconds; after it the Cartridge is closed, the clip is paused at 0.53 seconds and has not ended, and it is still paused two seconds later; the wall shows the pause line and all six tiles are disabled. **Pass.** No picture: the result is the audio element's state, read by script.
+11. **The server cannot be reached: the word rule judges in the browser.** *Where:* the Wonder tile, open, with the local server then stopped (`/api/kernel/session` answers "Failed to fetch"). *Do:* type `because hexagons look fancy`, press Enter; then `It folds up so it fits inside a rocket`, press Enter. *See:* Clue 1 opens, and the lab reads `word-rule (fallback), not_yet`; then "That's it! You can move on cleanly, or go deeper below if you're curious.", and the lab reads `word-rule (fallback), right`; both turns are kept in the page (`learning_events (2 rows)`). **Pass.** `17-offline-word-rule-fallback.png`
+
 ### The final `judge:smoke` run
 
 The host is shortened, as in the last report.
