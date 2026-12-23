@@ -13,6 +13,17 @@
 //   4. (only with --http=<origin>) The same through the HTTP routes of a running production
 //      server, e.g. `npm run build && npm run start`, then `npm run judge:smoke -- --http=http://localhost:3000`.
 //
+// Two more modes exist for checking a paired screen by hand in a browser, until a pairing screen
+// does (they call no model and spend nothing):
+//   --pair-only --token=<a made-up token of 32+ characters>
+//       makes the made-up family, child and device for that token, registers the showcase
+//       Cartridges "wonder" and "boat" as temporary rows, and stops, leaving them in place. A
+//       browser whose `quark_device` cookie holds the token is then a paired screen.
+//   --cleanup-only
+//       says what that screen saved, then removes all of it.
+//   --ledger
+//       adds up the judge lines in the spend ledger, by provider, and changes nothing.
+//
 // It prints `Target: test (<host>)` or `Target: LIVE (<host>)` first and refuses to go on when the
 // env file and QUARK_TARGET disagree. It stops itself if its model spend reaches SPEND_CAP_USD.
 // Every row it makes is named `zz-judge-smoke-…` and removed at the end, pass or fail. The child
@@ -56,14 +67,26 @@ const run = randomUUID();
 const deviceToken = randomBytes(32).toString("base64url");
 
 const env = process.env;
+const pairOnly = process.argv.includes("--pair-only");
+const cleanupOnly = process.argv.includes("--cleanup-only");
+const ledgerOnly = process.argv.includes("--ledger");
+const pairToken = process.argv.find((arg) => arg.startsWith("--token="))?.slice("--token=".length) ?? "";
+// The showcase Cartridges a hand-paired screen can save turns for. Each temporary row carries this mark.
+const TEMPORARY = "zz-judge-smoke temporary row";
+const SHOWCASE = [
+  { id: "wonder", kind: "exploration", skill_keys: [] as string[] },
+  { id: "boat", kind: "practice", skill_keys: ["math.times-3-4"] },
+];
 const httpOrigin = process.argv.find((arg) => arg.startsWith("--http="))?.slice("--http=".length).replace(/\/+$/, "") ?? null;
 const scrub = (text: unknown) =>
-  scrubSecrets(String(text), env.ANTHROPIC_API_KEY, env.GEMINI_API_KEY, env.SUPABASE_SECRET_KEY, env.SUPABASE_DB_URL, deviceToken);
+  scrubSecrets(String(text), env.ANTHROPIC_API_KEY, env.GEMINI_API_KEY, env.SUPABASE_SECRET_KEY, env.SUPABASE_DB_URL, deviceToken, pairToken);
 
 let passed = 0;
 let failed = 0;
 
 class CheckFailed extends Error {}
+// Thrown to leave the checks early in the two by-hand modes; it is not a failure.
+class Done extends Error {}
 
 function section(title: string) {
   console.log(`\n${title}`);
@@ -110,7 +133,8 @@ function tally(outcome: JudgeOutcome) {
   must(total < SPEND_CAP_USD, `model spend reached $${total.toFixed(4)}, at or over the $${SPEND_CAP_USD} cap`);
 }
 
-const totalSpend = () => [...spent.values()].reduce((sum, line) => sum + line.cost, 0);
+let serverSpend: { provider: string; tokens: number; cost: number } | null = null;
+const totalSpend = () => [...spent.values()].reduce((sum, line) => sum + line.cost, 0) + (serverSpend?.cost ?? 0);
 const said = (outcome: JudgeOutcome) => {
   const used = outcome.attempts.reduce((sum, a) => sum + (a.usage ? a.usage.inputTokens + a.usage.outputTokens : 0), 0);
   const cost = outcome.attempts.reduce((sum, a) => sum + (a.usage?.costUsd ?? 0), 0);
@@ -204,6 +228,8 @@ const hangs = ((_url: unknown, init?: RequestInit) =>
 
 let db: ReturnType<typeof createServiceSupabaseClient> | undefined;
 let wroteRows = false;
+// Set by --pair-only: the rows are left in place for the browser, until --cleanup-only.
+let keepRows = false;
 
 const ids = {
   skill: `${PREFIX}${run}-skill`,
@@ -217,6 +243,71 @@ try {
   if (httpOrigin) console.log(`HTTP routes: ${httpOrigin}`);
   db = createServiceSupabaseClient();
   const database = db;
+
+  if (cleanupOnly) {
+    wroteRows = true;
+    throw new Done();
+  }
+
+  if (ledgerOnly) {
+    section("Judge lines in the spend ledger (read only)");
+    await check("the ledger is read", async () => {
+      const { data, error } = await database.from("spend_ledger").select("provider, model, units, cost_usd, device_id, created_at").eq("kind", "judge").order("created_at", { ascending: true }).limit(10_000);
+      must(!error, describeError(error));
+      if (data.length === 0) return "no judge lines";
+      const groups = new Map<string, { calls: number; tokens: number; cost: number }>();
+      for (const line of data) {
+        const key = `${line.provider} ${line.model}, ${line.device_id ? "from a paired device" : "with no paired device"}`;
+        const group = groups.get(key) ?? { calls: 0, tokens: 0, cost: 0 };
+        group.calls += 1;
+        group.tokens += Number(line.units);
+        group.cost += Number(line.cost_usd);
+        groups.set(key, group);
+      }
+      for (const [key, group] of groups) console.log(`        ${key}: ${group.calls} calls, ${group.tokens} tokens, $${group.cost.toFixed(6)}`);
+      const total = [...groups.values()].reduce((sum, group) => sum + group.cost, 0);
+      return `${data.length} lines from ${String(data[0].created_at).slice(0, 16)} to ${String(data.at(-1)?.created_at).slice(0, 16)} UTC, $${total.toFixed(6)} in all`;
+    });
+    throw new Done();
+  }
+
+  if (pairOnly) {
+    section("A paired screen for a browser check (no model is called)");
+    wroteRows = true;
+    keepRows = true;
+    await check("a made-up family, child and device are paired to the token, and the showcase Cartridges are registered", async () => {
+      must(pairToken.length >= 32 && pairToken.length <= 512, "pass --token=<a made-up token of 32 or more characters>");
+      const taken = await database.from("cartridges").select("id, summary").in("id", SHOWCASE.map((c) => c.id));
+      must(!taken.error, describeError(taken.error));
+      const real = taken.data.filter((row) => row.summary !== TEMPORARY).map((row) => row.id);
+      must(real.length === 0, `already registered, and not by this script: ${real.join(", ")}. Nothing was changed.`);
+      const missing = SHOWCASE.filter((c) => !taken.data.some((row) => row.id === c.id));
+      if (missing.length > 0) {
+        const made = await database.from("cartridges").insert(missing.map((c) => ({ ...c, version: "0.0.0", title: `Judge smoke (${c.id})`, summary: TEMPORARY })));
+        must(!made.error, `cartridges — ${describeError(made.error)}`);
+      }
+      const skill = await database.from("skills").select("key, title").eq("key", "math.times-3-4").maybeSingle();
+      must(!skill.error, describeError(skill.error));
+      if (!skill.data) {
+        const made = await database.from("skills").insert({ key: "math.times-3-4", domains: ["math"], title: TEMPORARY });
+        must(!made.error, `skill — ${describeError(made.error)}`);
+      }
+      const family = await database.from("families").insert({ name: ids.family }).select("id").single();
+      must(!family.error, `family — ${describeError(family.error)}`);
+      const child = await database
+        .from("children")
+        .insert({ family_id: family.data.id, nickname: `${PREFIX}child`, birth_month: "2017-03-01", reading: "chapter_books" })
+        .select("id")
+        .single();
+      must(!child.error, `child — ${describeError(child.error)}`);
+      const device = await database
+        .from("devices")
+        .insert({ family_id: family.data.id, child_id: child.data.id, label: `${PREFIX}device`, token_hash: hashDeviceToken(pairToken) });
+      must(!device.error, `device — ${describeError(device.error)}`);
+      return `paired; Cartridges registered: ${SHOWCASE.map((c) => c.id).join(", ")}. Remove everything with: npm run judge:smoke -- --cleanup-only`;
+    });
+    throw new Done();
+  }
 
   // -------------------------------------------------------------------------------------------
   section("0. Providers");
@@ -635,9 +726,8 @@ try {
       must(!lines.error && lines.data.length === linesBefore + 1, `${lines.data?.length} ledger lines, expected ${linesBefore + 1}`);
       const line = lines.data[0];
       must(line.provider === judged.body.source && Number(line.cost_usd) > 0, JSON.stringify(line));
-      // The server made this call, so its cost is read from the ledger line it wrote.
-      const key = `${line.provider} (through the server)`;
-      spent.set(key, { calls: 1, input: Number(line.units), output: 0, cost: Number(line.cost_usd), ms: [] });
+      // The server made this call, so what it used is read from the ledger line the server wrote.
+      serverSpend = { provider: String(line.provider), tokens: Number(line.units), cost: Number(line.cost_usd) };
 
       const ended = await call("/api/kernel/session", { method: "POST", paired: true, body: { action: "end", sessionId: boot.body.sessionId, reason: "child_left" } });
       must(ended.status === 200 && ended.body.ended === true, `end: ${JSON.stringify(ended.body)}`);
@@ -647,16 +737,44 @@ try {
 
   void target;
 } catch (error) {
-  if (!(error instanceof CheckFailed)) {
+  if (!(error instanceof CheckFailed) && !(error instanceof Done)) {
     failed += 1;
     console.log(`\nStopped: ${scrub(error instanceof Error ? error.message : error)}`);
   }
 } finally {
   // Cleanup runs pass or fail. It removes this run's rows and anything an earlier, interrupted run
   // left behind under the same prefix, then counts what is left.
-  if (db && wroteRows) {
-    section("Cleanup");
+  if (db && wroteRows && !keepRows) {
     const database = db;
+    if (cleanupOnly) {
+      section("What the paired screen saved");
+      try {
+        await check("the made-up family's rows are read back before they are removed", async () => {
+          const families = await database.from("families").select("id").like("name", `${PREFIX}%`);
+          must(!families.error, describeError(families.error));
+          const familyIds = families.data.map((row) => row.id as string);
+          if (familyIds.length === 0) return "no smoke family is there";
+          const [sessions, turns, states, skills, reviews, ledger] = await Promise.all([
+            database.from("sessions").select("started_at, ended_at, ended_reason").in("family_id", familyIds).order("started_at", { ascending: true }),
+            database.from("learning_events").select("cartridge_id, mode, outcome, rushed, duration_ms, created_at").in("family_id", familyIds).order("created_at", { ascending: true }),
+            database.from("cartridge_states").select("cartridge_id, revision, state").in("family_id", familyIds).order("cartridge_id", { ascending: true }),
+            database.from("skill_states").select("skill_key, place, attempts").in("family_id", familyIds),
+            database.from("review_queue").select("skill_key, reps").in("family_id", familyIds),
+            database.from("spend_ledger").select("provider, model, units, cost_usd, device_id").in("family_id", familyIds).order("created_at", { ascending: true }),
+          ]);
+          for (const read of [sessions, turns, states, skills, reviews, ledger]) must(!read.error, describeError(read.error));
+          for (const row of sessions.data ?? []) console.log(`        session: ${row.ended_at ? `ended as ${row.ended_reason}` : "open"}`);
+          for (const row of states.data ?? []) console.log(`        saved state: ${row.cartridge_id} at revision ${row.revision}: ${JSON.stringify(row.state)}`);
+          for (const row of turns.data ?? []) console.log(`        turn: ${row.cartridge_id} ${row.mode} ${row.outcome}${row.rushed ? " (rushed)" : ""}, ${row.duration_ms} ms`);
+          for (const row of skills.data ?? []) console.log(`        skill: ${row.skill_key} at ${row.place} after ${row.attempts} attempts`);
+          for (const row of ledger.data ?? []) console.log(`        ledger: ${row.provider} ${row.model}, ${row.units} tokens, $${Number(row.cost_usd).toFixed(6)}, device ${row.device_id ? "set" : "not set"}`);
+          return `${sessions.data?.length} sessions, ${states.data?.length} saved states, ${turns.data?.length} turns, ${skills.data?.length} skill states, ${reviews.data?.length} reviews, ${ledger.data?.length} ledger lines`;
+        });
+      } catch (error) {
+        if (!(error instanceof CheckFailed)) throw error;
+      }
+    }
+    section("Cleanup");
     try {
       await check("nothing is left behind", async () => {
         const families = await database.from("families").select("id").like("name", `${PREFIX}%`);
@@ -669,6 +787,9 @@ try {
           database.from("families").delete().like("name", `${PREFIX}%`),
           database.from("cartridges").delete().like("id", `${PREFIX}%`),
           database.from("skills").delete().like("key", `${PREFIX}%`),
+          // The showcase Cartridges and the skill a --pair-only run registered, by their mark.
+          database.from("cartridges").delete().eq("summary", TEMPORARY),
+          database.from("skills").delete().eq("title", TEMPORARY),
         ];
         for (const pending of deletes) {
           if (!pending) continue;
@@ -702,6 +823,13 @@ try {
           if (ledger.data.length > 0) left.push(`${ledger.data.length} ledger lines`);
           if (sessions.data.length > 0) left.push(`${sessions.data.length} sessions`);
         }
+        const [markedCartridges, markedSkills] = await Promise.all([
+          database.from("cartridges").select("id").eq("summary", TEMPORARY),
+          database.from("skills").select("key").eq("title", TEMPORARY),
+        ]);
+        must(!markedCartridges.error && !markedSkills.error, "the temporary showcase rows could not be read back");
+        if (markedCartridges.data.length > 0) left.push(`${markedCartridges.data.length} temporary Cartridges`);
+        if (markedSkills.data.length > 0) left.push(`${markedSkills.data.length} temporary skills`);
         must(left.length === 0, `left behind: ${left.join(", ")}`);
         return "0 smoke rows in 11 tables";
       });
@@ -714,13 +842,15 @@ try {
   }
 }
 
-section("Model spend");
+const fullRun = !pairOnly && !cleanupOnly && !ledgerOnly;
+if (fullRun) section("Model spend");
 for (const [name, line] of spent) {
   const sorted = [...line.ms].sort((a, b) => a - b);
   const latency = sorted.length ? `, answered in ${sorted[0]}–${sorted.at(-1)} ms (median ${sorted[Math.floor(sorted.length / 2)]})` : "";
   console.log(`  ${name}: ${line.calls} calls, ${line.input} input + ${line.output} output tokens, $${line.cost.toFixed(6)}${latency}`);
 }
-console.log(`  Total: $${totalSpend().toFixed(6)} (cap $${SPEND_CAP_USD.toFixed(2)})`);
+if (serverSpend) console.log(`  ${serverSpend.provider}, called by the server: 1 call, ${serverSpend.tokens} tokens, $${serverSpend.cost.toFixed(6)}`);
+if (fullRun) console.log(`  Total: $${totalSpend().toFixed(6)} (cap $${SPEND_CAP_USD.toFixed(2)})`);
 
 console.log(
   failed === 0

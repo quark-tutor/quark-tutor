@@ -4,6 +4,8 @@
 // - Voluntary "Go Deeper" steps through variable-length `layers[]` and logs `{ layer_reached, chose_deeper }` telemetry.
 // - Related-unit links let curious learners branch into a closely related Commons unit.
 // - Same-origin public-domain artwork/photography loads strictly via `mediaOrigin` injected into CSP `img-src`.
+// - Each of the answer judge's five verdicts (right, close, hint, not_yet, not_a_guess) has its own line written here
+//   in advance, in effort words only. Nothing a model writes is ever shown, and a reply to a clue uses up no clue.
 
 import { normalizeMediaOrigin } from "../kernel/bridge/protocol";
 
