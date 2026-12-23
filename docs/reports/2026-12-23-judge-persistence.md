@@ -1,18 +1,19 @@
 # Report: live multi-provider answer judge, hints-never-answers and turn persistence
 
 **Brief:** `docs/judge-persistence-slice.md`
-**Date:** built 23 December 2026
-**Branch:** `phase-1-kernel`, pushed at `96c773b` (this report is the commit after it)
-**Stop:** the plate, the brief's one stop. Not closed, not released.
+**Date:** built and closed 23 December 2026
+**Branch:** `phase-1-kernel`
+**Closed at:** 07:34 on 23 December 2026, on `/wwc:release` (its step 0)
+**Brandon's word:** `/wwc:release` at the plate, 07:34, typed clean with no failure named. The brief has no *Your look*, so no check was his to take.
 **Cost:** $0.0416 of model spend for the whole job, at list prices: $0.0300 across the probe and five runs of `judge:smoke` (each run under $0.0062, against its $0.05 cap), $0.0113 for 55 answers judged through the local dev server during the browser checks, and $0.0004 for 2 answers from the paired screen. The final smoke run used 15,587 input + 425 output tokens on `claude-haiku-5-5` (9 calls, $0.001771) and 11,261 input + 316 output tokens on `gemini-3.5-flash-lite` (10 calls, $0.004168). Claude Code's own session cost: not read.
 
 ---
 
-**It works.** An answer typed on `/wall` is now judged by a real model (Anthropic first, Gemini as its backup, the word rule last), the Cartridge shows one of five pre-written lines for the verdict, rushing ends the session calmly, and a paired device's turns are saved to `quark-tutor-test`. `npm run judge:smoke` proves it end to end against the real Anthropic API, the real Gemini API and the real test database: 37 of 37 checks, leaving nothing behind. The public preview still costs $0: with no paired device, production answers with the word rule and calls no model. All of it is on `phase-1-kernel`; none of it is on `main`.
+**It works.** An answer typed on `/wall` is now judged by a real model (Anthropic first, Gemini as its backup, the word rule last), the Cartridge shows one of five pre-written lines for the verdict, rushing ends the session calmly, and a paired device's turns are saved to `quark-tutor-test`. `npm run judge:smoke` proves it end to end against the real Anthropic API, the real Gemini API and the real test database: 37 of 37 checks, leaving nothing behind. The public preview still costs $0: with no paired device, production answers with the word rule and calls no model. All of it is on `phase-1-kernel` and none of it is on `main` yet: the release that follows this close has its own report.
 
 ## Couldn't check
 
-- **The Vercel preview's own pages and routes.** They are behind Vercel's sign-in. What I could read is the build: the `Vercel` status on `96c773b` is `success`, "Deployment has completed", on a host with no Supabase, R2, Anthropic or Gemini variable. That a route answers correctly with no variables is proven by unit tests with an empty environment; my local production server had the variables (Next loads the local env file), so it proves the pause, not the absence.
+- **The Vercel preview's own pages and routes.** They are behind Vercel's sign-in. What I could read is the build: the `Vercel` status on `96c773b`, the last commit that changed code, is `success`, "Deployment has completed", on a host with no Supabase, R2, Anthropic or Gemini variable. That a route answers correctly with no variables is proven by unit tests with an empty environment; my local production server had the variables (Next loads the local env file), so it proves the pause, not the absence.
 - **A real paired iPad.** No pairing screen exists yet, so no real device can be paired. The paired path was checked in desktop Chrome with a made-up device (check 9).
 - **Whether the Gemini key is on the Paid tier.** The API does not say. Google's pricing page says Paid-tier content is not used to improve its products; whether this key's project is on that tier is in your Google Cloud console.
 - **Whether a provider bills for a call I cut off.** A call that times out returns no usage, so the ledger records nothing for it. No real call timed out in any run (only the simulated hang did).
@@ -45,10 +46,11 @@ The job ran straight through: the brief lists one stop, has no open question, an
    - A turn commit is `401` when unpaired, `400` for a turn the contract does not allow, `409` on a stale revision. It saves the state, a row in `learning_events` with the `rushed` flag, the skill ladder and the review queue, and closes the session as `rushing` at four rushed turns.
    - `KernelShell` boots from the server and saves through it when the screen is paired, and keeps turns in memory when it is not.
 5. **`npm run judge:smoke`** (`scripts/judge-smoke.mts`; `judge:smoke:live` defined, never run). Its last run is printed in full below.
+6. **Records, at the close.** `docs/as-built.md` has a new top section for this job. `docs/decisions.md` has the builder's calls below, with your word. `docs/02-kernel-cartridge-contract.md` Section 3 lists the new `cartridge:judge` fields and the five verdicts. The `README.md` status line says this work waits for the next release. The board row is *on hold*, waiting on "the next release", and the board page is rebuilt.
 
 Tests: 163 pass, in 15 files (68 in 11 before): 23 for the adapter and prices, 25 for the judge, 33 for persistence, 14 that run the Cartridges' own embedded script.
 
-Commits on `phase-1-kernel`: `16b89f9` (board row, decisions, brief), `89e9e5b` (adapter, prices), `3b91790` (judge, protocol, Cartridges, shell, persistence), `a09ade2` (smoke, two timing fixes), `96c773b` (the smoke's by-hand modes), then this report.
+Commits on `phase-1-kernel`: `16b89f9` (board row, decisions, brief), `89e9e5b` (adapter, prices), `3b91790` (judge, protocol, Cartridges, shell, persistence), `a09ade2` (smoke, two timing fixes), `96c773b` (the smoke's by-hand modes), `a4f86e0` (the plate stop), then the close's commit with the records and this report.
 
 ### What the brief did not foresee, and what I decided
 
@@ -201,16 +203,16 @@ The seven judged answers passed in all five runs on both providers, and in the t
 - **Paused tiles look the same as live ones.** After a rushing stop the six tiles are disabled but not dimmed; the calm line sits under them. Nothing breaks; a child may tap a tile that does not open.
 - **On `localhost`, a script could not set a `quark_device` cookie** (a cookie named `probe`, set the same way, was kept); on `127.0.0.1` it could. I did not establish why. With whatever `localhost` holds, the dev server answered `{ paired: false }`. Nothing breaks.
 - **The wall's date is fixed in code** (`todayIso = "2026-12-05"` in `app/kernel-shell.tsx`), from the spike. Nothing breaks: the six tiles do not rotate yet.
+- **`docs/05-wonder-wall-cartridges.md` says an answer is judged in under 1.5 seconds.** As built, the judge usually answers in about a second and is capped at 3 seconds, as the brief decided. Nothing breaks; the page and the build differ by that number, and I left the page as it is.
 
 ## Not done
 
 - Nothing in the brief is dropped, and no check is left as a check.
-- The records are not updated: the as-built, the decisions log, the README status line and `docs/02`'s wire-protocol lines (the `cartridge:judge` fields) are the close's.
 
 ## What is where
 
-- **`phase-1-kernel`:** pushed, at `96c773b` plus this report's commit. Tests, typecheck and build are green on it.
-- **`main` and `https://quarktutor.org`:** unchanged. None of this job is on `main`.
+- **`phase-1-kernel`:** closed and pushed. Tests, typecheck and build are green on it.
+- **`main` and `https://quarktutor.org`:** unchanged at `6ec418e`. None of this job is on `main` until the release.
 - **Vercel:** still holds no secret variable. The preview build of `96c773b` succeeded.
 - **`quark-tutor-test` (Supabase):** 0 smoke rows. `spend_ledger` holds 55 judge lines, $0.011282 in all, from this job's browser checks on the local dev server (no family, no device): real spend, so I left them. Every other table is as empty as before.
 - **Live:** no live database exists, and `judge:smoke:live` was never run.
@@ -225,7 +227,3 @@ The seven judged answers passed in all five runs on both providers, and in the t
 - **To see a paired screen before a pairing screen exists:** `npm run judge:smoke -- --pair-only --token=<32 or more made-up characters>`, put that token in a `quark_device` cookie on `http://127.0.0.1:<port>`, and afterwards `npm run judge:smoke -- --cleanup-only`, which also prints what the screen saved.
 - **`npm run judge:smoke -- --ledger`** adds up the judge lines in the spend ledger and changes nothing.
 - **A model override needs a price.** `QUARK_JUDGE_MODEL_ANTHROPIC` or `QUARK_JUDGE_MODEL_GEMINI` naming a model that `kernel/model/prices.ts` does not hold leaves that provider unused, with a note.
-
-## Your look
-
-None. The brief has nothing for your eyes, phone or judgment, and says so; every check above has a known right answer and was taken.

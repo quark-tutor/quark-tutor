@@ -4,6 +4,51 @@ What exists in `quark-tutor` right now, newest first. Updated at every `/wwc:clo
 
 ---
 
+## 23 December 2026: the live answer judge, the calm rushing stop, and turn persistence for a paired device (`phase-1-kernel`)
+
+**Where it stands:** built and closed on `phase-1-kernel` on 23 December 2026, and not yet on `main`. An answer on `/wall` is judged by a real model (Anthropic first, Gemini as its backup, the word rule last) inside 3 seconds, and the Cartridge shows one of five lines written in advance for the verdict; nothing a model writes reaches a child. Rushing ends the session calmly. A paired device boots each Cartridge from its saved state and saves its turns to `quark-tutor-test`; a screen with no paired device keeps turns in the page's memory and, in production, is judged by the word rule at `$0`. `npm run judge:smoke` proved it against the real Anthropic API, the real Gemini API and the test database (37 of 37 checks). `npm test` passes (`15/15` files, `163/163` tests), `npm run typecheck` has `0` errors, and `npm run build` is clean (`22/22` pages). No migration was added, the 42 baked clips are unchanged, Vercel still holds no secret, no live database exists, and `../quark` (v1 live) and both of its databases are untouched. Next in *The Wonder Wall & Tutor Kernel*: *Database-backed Wonder Wall & Boat + R2 Sulafat audio cache*.
+
+### What exists outside the repository (23 Dec 2026)
+- **This computer:** the untracked env file now also holds `ANTHROPIC_API_KEY` and `GEMINI_API_KEY` (saved by Brandon before the job). With them set, `npm run dev` makes a paid judge call of about `$0.0002` for every answer typed on `/wall`.
+- **Supabase (`quark-tutor-test`):** `spend_ledger` holds 55 judge lines (`$0.011282` in all, no family and no device) from the job's browser checks on the local dev server. Every other table is empty; `cartridges` and `skills` hold no row.
+
+### What was added on `phase-1-kernel` (23 Dec 2026)
+- **Model adapter (`kernel/model/adapter.ts`, `kernel/model/prices.ts`):** `completeJson()` asks Anthropic (`POST /v1/messages`, structured output by JSON schema, `effort: "low"`, API version `2026-10-21`) and Google Gemini (`generateContent` with `responseJsonSchema`, `thinkingLevel: "LOW"`) through the built-in `fetch`, with no SDK.
+  - A timeout per call, by `AbortSignal`. In `auto` mode Anthropic is first and Gemini is its backup: a call that errors, times out, refuses or cannot be read is tried on the backup while 900 ms of the budget remain, and a provider with a backup behind it is cut off 1,000 ms before the budget ends.
+  - Every call reports `provider`, `model`, `inputTokens`, `outputTokens` and `costUsd`. Prices are the list prices read on 23 December 2026: `claude-haiku-5-5` `$0.10` / `$0.50` per million tokens, `gemini-3.5-flash-lite` `$0.30` / `$2.50`, `gemini-3.1-flash-lite` `$0.25` / `$1.50`. A model with no price is refused.
+  - `QUARK_JUDGE_PROVIDER` (`auto`, `anthropic`, `gemini`), `QUARK_JUDGE_MODEL_ANTHROPIC` and `QUARK_JUDGE_MODEL_GEMINI` are in `.env.example`. Naming one provider uses it alone, with no failover.
+- **Answer judge (`kernel/judge/`, `POST /api/kernel/judge`):** the fair-teacher rubric from Quark v1, returning `{ reason, verdict }` with `right | close | hint | not_yet | not_a_guess`.
+  - A blank or a plain "I don't know" is settled by rule with no model call. `hint` with no clue showing becomes `not_yet`. After `JUDGE_BUDGET_MS = 3_000` the word rule judges, with `fallbackUsed: true`.
+  - The route replies with exactly `{ verdict, fallbackUsed, source }`. The reasoning stays on the server and is not stored. Only six fields of a request are read.
+  - **Cost guard (`kernel/judge/cost-guard.ts`):** a paired device may always use the live judge; with none, it is on in local development and paused in `NODE_ENV === "production"` unless `QUARK_ALLOW_PUBLIC_CLOUD_JUDGE=1`.
+  - Each model call that used tokens is one line in `spend_ledger` (`kind: 'judge'`), with the family and device when paired. A ledger failure never fails a turn.
+- **Wire protocol (`kernel/bridge/protocol.ts`, `docs/02-kernel-cartridge-contract.md` Section 3):** `TurnMode` is `explore | teach | practice | check | benchmark` and a skill's `place` is `not_yet | practicing | checked | verified`, as in `0001`. `cartridge:judge` may carry `cardText` and `rubric`. `turnCommitProblem()` and the rushing tally are shared by the preview and the server.
+- **Cartridges (`cartridges/wall-cartridges.ts`):** Inquiry tiles send the passage the child read, log their turns as `explore`, and judge one answer at a time. A turn is timed from the question being shown to the child's answer. Boat stays `practice`. The five verdict lines:
+  - `not_a_guess`: "Have a guess first. Any honest try is fine." No turn is saved and no clue is used.
+  - `right`: "That's it! You can move on cleanly, or go deeper below if you're curious."
+  - `hint`: "Good thinking. Now, the question:" followed by the question. No clue is used.
+  - `close` with a clue left: "You're close." beside the newly opened clue. `not_yet` with a clue left: the next clue, and no word about the miss.
+  - `close` or `not_yet` with every clue used: "This one is for a person:" and the card's hand-off.
+- **Kernel shell (`app/kernel-shell.tsx`):** asks `/api/kernel/judge`, and judges by the word rule in the browser if the server cannot be reached. While an answer is with the judge the submit button reads "One moment…". The last judge source shows only in the `?lab=1` inspector.
+  - Two rushed answers: "Take your time and think it through before answering." Four: audio stops, the Cartridge closes, and the wall is paused with "That's a good place to pause for now. Come back when you're ready to take your time." until the page is loaded again.
+  - A paired screen boots each Cartridge from the server and saves each turn through it, ends its session as `done_today` when every tile on the wall is finished, and as `child_left` when the page is left.
+- **Persistence (`kernel/turns/persist.ts`, `/api/kernel/session`, `/api/kernel/turn`):**
+  - **Device authentication:** a token in `Authorization: Bearer` or the `quark_device` cookie, matched by its SHA-256 hash to a device that is not revoked. The cookie is not accepted on a request another site caused. No token means no database call.
+  - **Boot:** starts or resumes the device's session for the day and returns the Cartridge's `state` and `revision`, the child's skills, and `childSeed` / `familySeed` as `HMAC-SHA256(seed, cartridgeId)`. An unpaired screen gets `{ paired: false }` with HTTP 200. A Cartridge with no row in `cartridges` gets `404`, and the shell runs that tile as a preview.
+  - **Turn commit:** `401` unpaired, `400` for a turn the contract does not allow, `409` on a stale revision or an ended session. The state is saved by a compare-and-swap on `revision`, then the turn's row in `learning_events` with its `rushed` flag (the state is put back if that fails), then the skill ladder and the review queue. Four rushed turns in a session close it as `rushing`. It is not one database transaction: that needs a database function, and this job added no migration.
+  - **Skill ladder:** `not_yet` to `practicing` on an explore or practice turn, to `checked` on a check passed with no clue, to `verified` on such a check while its review is due. The review queue is a plain interval ladder (the next day, then 2.5 times longer on each pass, halved on a lapse), not FSRS.
+- **Smoke (`scripts/judge-smoke.mts`, `npm run judge:smoke`):** 37 checks against both providers and the test database, about `$0.006` a run with a `$0.05` cap, leaving nothing behind. `--http=<origin>` runs the routes of a running production server; `--pair-only`, `--cleanup-only` and `--ledger` set up, remove and add up a hand-paired screen without calling a model. `judge:smoke:live` is defined and has never been run.
+- **Tests:** 95 new (`kernel/model/adapter.test.ts` 23, `kernel/judge/judge.test.ts` 25, `kernel/turns/persist.test.ts` 33, `cartridges/wall-verdicts.test.ts` 14).
+
+### What is NOT built yet
+- No pairing screen: no real device can be paired, so nothing a real child does is saved yet.
+- No showcase Cartridge has a row in `cartridges`, so a paired screen would save nothing for them; the database-backed wall is the next slice.
+- The session boot does not check a Cartridge's status, the family's lineup, blackballs or approvals; that is the policy gate's.
+- The judge's reasoning is not stored anywhere a guardian can read, and a paired device has no spend limit.
+- No live Supabase project and no live R2 bucket.
+
+---
+
 ## 22 December 2026: its own test database and R2 bucket, the migrations workflow, and the storage code to reach them (`phase-1-kernel`)
 
 **Where it stands:** `phase-1-kernel` was released to `main` on 23 December 2026 at commit `6ec418e` (`6ec418e0b15a2fd092b2219c3e26e39ac8b97cf7`). `quark-tutor` has its own test database (`quark-tutor-test`, Supabase) and its own R2 bucket (`quark-tutor-test`), and the code to reach both. `0001_kernel_foundation.sql` was applied to the test database by GitHub Actions on 22 December 2026, and `npm run storage:smoke` proved Postgres, the grants, Row-Level Security and R2 end to end (23 of 23 checks). The push of `main` ran the workflow's live job for the first time (run `51366209109`, success): the tests and the typecheck, then the warning that nothing was applied, because no live database exists. `npm test` passes (`11/11` files, `68/68` tests), `npm run typecheck` has `0` errors, and `npm run build` is clean (`19/19` pages). Nothing on screen changed: no page reads the database or the bucket yet, and Vercel holds no Supabase or R2 variable. No live database or live bucket exists, and `../quark` (v1 live) and both of its databases are untouched. Next in *The Wonder Wall & Tutor Kernel*: *Live multi-provider answer judge, hints-never-answers & turn persistence*.

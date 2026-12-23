@@ -68,13 +68,13 @@ Two layers guard every table, and the migration refuses to finish if either is m
 - `kernel:boot` — delivers `{ protocolVersion, today, childSeed, familySeed, sharedDaysPlayed, readingBand, ageBand, mediaOrigin?, settings, skills, state, revision, assignment }` (`mediaOrigin` is validated as a bare `http:`/`https:` origin for same-origin `/wall-media/` images; zero child PII).
 - `kernel:childInput` — delivers `{ text, inputMode: "talk" | "type" | "tap" }` when the child submits or speaks an answer via the outer Kernel bar.
 - `kernel:readProgress` — optional playback progress signal `{ lineId, phraseIndex, playing }` (currently ignored by Wonder Wall Cartridges so text stays calm and unhighlighted like a printed page, per 8 Dec 2026 decision).
-- `kernel:judgeResult` — returns `{ requestId, verdict, fallbackUsed }`.
-- `kernel:commitAck` — returns `{ requestId, revision, sessionAction: "continue" | "slow_down" | "end_session" }`.
+- `kernel:judgeResult` — returns `{ requestId, verdict, fallbackUsed }`, where `verdict` is `right | close | hint | not_yet | not_a_guess` (`hint`: the child answered the most recent clue instead of the question). The judge's reasoning never crosses the bridge: the Cartridge shows the line it wrote in advance for the verdict.
+- `kernel:commitAck` — returns `{ requestId, ok, revision, sessionAction: "continue" | "slow_down" | "end_session", error? }`.
 
 ### Cartridge → Kernel (`CartridgeToKernelMessage`)
 - `cartridge:ready` — registers `{ title, readableLines, primaryLineId, inputConfig }` (with optional exact `phrases[]` per `ReadableLine`) so the Kernel's *"Read it to me"* button knows the exact allowed lines on screen (preventing open speech-synthesis abuse).
 - `cartridge:updateLines` — updates `readableLines` and `inputConfig` when a new layer, hint, or market screen opens.
 - `cartridge:resize` — reports `{ height }` (finite positive number observed via `ResizeObserver` on the card) so `KernelShell` auto-sizes the sandboxed iframe cleanly (clamped to `320–2400 px`) without a trapped inner scrollbar.
-- `cartridge:judge` — asks the Kernel to judge a free-text answer against `{ prompt, acceptedAnswers, rubric, childAnswer, hintsShown }`.
+- `cartridge:judge` — asks the Kernel to judge a free-text answer against `{ requestId, prompt, acceptedAnswers, childAnswer, hintsShown, cardText?, rubric? }` (`cardText` is the passage the child read; `rubric` is an optional note on what counts). The Kernel sends the judge these fields and nothing else.
 - `cartridge:commitTurn` — atomically saves `{ nextState, expectedRevision, event, reviewToSchedule? }`.
 - `cartridge:completeTile` — signals `{ reason: "done_today" | "handoff" | "paused", handoffLine?, dinnerQuestion? }`.

@@ -4,6 +4,26 @@ Every product, architecture, and workflow decision `quark-tutor` rests on, newes
 
 ---
 
+## 23 December 2026: A turn commit without a transaction, the failover reserve, turn timing, and the judge job's other builder's calls
+
+Builder's calls, made in the judge and turn persistence job on 23 December 2026 and said at its plate (`docs/reports/2026-12-23-judge-persistence.md`). Brandon typed `/wwc:job docs/judge-persistence-slice.md` to start the job and `/wwc:release` at the plate at 07:34, clean, with no failure named.
+
+- **The turn commit is a compare-and-swap, not one transaction (replaces the brief's "atomic turn commit"):** the Data API has no transaction that spans tables, and the brief adds no migration, so no database function either. Everything is checked before anything is written; the state is saved only if `revision` is still the one expected, so of two commits for the same revision exactly one wins; the turn's row follows, and the state is put back if it fails; the skill ladder, the review queue and the session's end are logged, not fatal, if they fail. A server dying between the state and the turn's row is not covered.
+- **A provider with a backup behind it is cut off 1,000 ms before the budget ends (replaces a cut-off at exactly 900 ms):** a timer fires a few milliseconds late, so at 900 ms the backup was left 886 ms and skipped for having under 900. The brief's rule that a backup is tried only with 900 ms or more is unchanged.
+- **A turn is timed from the question being shown to the child's answer (replaces timing up to the verdict):** with a live judge, the judge's own second counted as the child's thinking, and a rushed answer no longer read as rushed (rule 4).
+- **`QUARK_JUDGE_PROVIDER=anthropic` or `gemini` uses that provider alone;** only `auto` fails over. The brief's sentence could also be read as naming the primary.
+- **The judge's reasoning never leaves the server and is not stored:** `0001` has no column for it.
+- **A session is one device's sitting for the day,** by the family's clock, resumed across tiles. It ends as `rushing` at four rushed turns, as `done_today` when every tile on the wall is finished, and as `child_left` when the page is left or an old open session is found at the next boot. The brief named the three reasons, not when each applies.
+- **The skill ladder only moves up,** and the review queue is a plain interval ladder for now (the next day, 2.5 times longer on each pass, halved on a lapse), not FSRS. `p_known` and `difficulty` are left untouched, and a failed review counts a lapse without moving `place` down.
+- **`gemini-3.5-flash-lite` is Gemini's default** (Google lists it as stable; `gemini-3.1-flash-lite` took 2 to 3 seconds in a probe), `claude-haiku-5-5` is Anthropic's, and a model with no price in `kernel/model/prices.ts` is refused. No temperature is sent: Haiku 5.5 rejects sampling parameters on API version `2026-10-21`.
+- **One answer is judged at a time:** the submit button reads "One moment…" while the judge has an answer, and a second answer is ignored.
+- **The `hint` line shows the question after its colon:** "Good thinking. Now, the question:" followed by the question.
+- **The device cookie is not accepted on a request another site caused** (`Sec-Fetch-Site: cross-site`); a bearer token is.
+- **A paired screen saves turns only for a Cartridge that has a row in `cartridges`;** a tile with none runs as a preview on that screen.
+- **`docs/02`'s Section 3** now lists `cardText` and `rubric` on `cartridge:judge` and the five verdicts on `kernel:judgeResult`.
+
+---
+
 ## 23 December 2026: Multi-provider answer judge (Anthropic + Gemini failover), conversational hints, calm rushing stop, and device-gated persistence
 
 - **Dual-provider judge with automatic failover (*Before the job*):** Configured both `ANTHROPIC_API_KEY` (`claude-haiku-5-5`) and `GEMINI_API_KEY` (current stable Gemini Flash / Flash-Lite under the billing-enabled `Quark` Google Cloud project so Paid-tier zero-training privacy applies) in local untracked environment configuration. `kernel/model/` supports both providers natively with automatic failover within the 3-second turn budget and final fallback to `judgeByWordRule` so a single-vendor outage never interrupts a child's session (Brandon, 23 Dec 2026: *"let's keep going with the multi-provider answer judge... okay, both API keys are saved"*).
