@@ -4,6 +4,17 @@ Every product, architecture, and workflow decision `quark-tutor` rests on, newes
 
 ---
 
+## 23 December 2026: Multi-provider answer judge (Anthropic + Gemini failover), conversational hints, calm rushing stop, and device-gated persistence
+
+- **Dual-provider judge with automatic failover (*Before the job*):** Configured both `ANTHROPIC_API_KEY` (`claude-haiku-5-5`) and `GEMINI_API_KEY` (current stable Gemini Flash / Flash-Lite under the billing-enabled `Quark` Google Cloud project so Paid-tier zero-training privacy applies) in local untracked environment configuration. `kernel/model/` supports both providers natively with automatic failover within the 3-second turn budget and final fallback to `judgeByWordRule` so a single-vendor outage never interrupts a child's session (Brandon, 23 Dec 2026: *"let's keep going with the multi-provider answer judge... okay, both API keys are saved"*).
+- **Live LLM text never reaches a child; stepping-stone hint verdicts and calm rushing pause:**
+  - The judge returns strictly `{ verdict, reason }` (`right | close | hint | not_yet | not_a_guess`); `reason` is stored only for guardians, and the child sees/hears only pre-written card clues and calm feedback lines.
+  - When a child answers a stepping-stone clue (`verdict = "hint"`), the Cartridge responds *"Good thinking. Now, the question:"* without burning the next clue; when all clues are used, the final step hands off warmly to a person.
+  - Two rushed guesses (`< 1.2s`) show a calm *"Take your time and think it through before answering."* Four rushed guesses calmly close the tile and mark `sessions.ended_reason = 'rushing'` with zero scolding.
+  - Unpaired public visitors on `https://quarktutor.org/wall` stay on the \$0 word-rule matcher (zero Vercel secrets), while local dev and paired-device sessions use the real multi-provider judge and persist turns + spend to `quark-tutor` Postgres.
+
+---
+
 ## 23 December 2026: Released to `main` (`6ec418e`)
 
 - **Released to `main`, 23 December 2026:** test Supabase project, R2 bucket and the storage plumbing between them (`docs/supabase-r2-slice.md`, plus the prior release's records commit `e9fc37a`, 9 commits fast-forwarded `430c5f6..6ec418e`). Brandon typed `/wwc:job docs/supabase-r2-slice.md` to start the job (22 Dec), `/wwc:release` cleanly at the plate (23 Dec, 05:07), and `"go"` at the release stop (05:15). The push ran the migrations workflow's live job for the first time (run `51366209109`, success): with no live database and no `SUPABASE_DB_URL_LIVE`, it ran the tests and the typecheck and applied nothing.
