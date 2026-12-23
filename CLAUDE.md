@@ -11,6 +11,7 @@ The `wwc` method (`../working-with-claude/docs/working-with-claude.md`, `/wwc:jo
 - Board page: `npm run docs:board` (writes `Quark Tutor board.html` at the repository root, untracked; skip it in a side worktree)
 - Branches: working `phase-*` (a phase job runs on its phase branch, a tooling job on a tooling branch, never `main`); finished `main`, and a push or merge to `main` is Brandon's go
 - Release: `/wwc:release` when `main` has not moved; otherwise Brandon merges by hand
+- Migrations: applied by `.github/workflows/migrations.yml` on a push of the phase branch that changes `supabase/migrations` (test: `quark-tutor-test`), after the tests pass. A job pushes, watches the run (`gh run watch`) and reports it; a brief has no database-push stop. Live: no live database exists yet, so `SUPABASE_DB_URL_LIVE` is unset and the workflow's live job runs the tests and ends with a warning
 - Tests: `npm test`, and `npm run typecheck`
 - Bugs: `docs/bugs.md`, a bullet at the top of the list under `## Bugs`: `- <date>, <where> (<phase N or tooling>): <what happened>; expected: <what should have happened>. <File, if any.> Size: <minutes, an hour, a job>.` No screenshot is saved: the repository is public.
 - Also read at /job: `README.md`, `docs/as-built.md`, `docs/decisions.md`, `docs/bugs.md`; by search, the spec pages in `docs/01-blueprint.md` through `docs/05-wonder-wall-cartridges.md` and `supabase/migrations/` that the brief touches
