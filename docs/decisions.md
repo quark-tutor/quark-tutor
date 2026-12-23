@@ -4,6 +4,12 @@ Every product, architecture, and workflow decision `quark-tutor` rests on, newes
 
 ---
 
+## 23 December 2026: Released to `main` (`6ec418e`)
+
+- **Released to `main`, 23 December 2026:** test Supabase project, R2 bucket and the storage plumbing between them (`docs/supabase-r2-slice.md`, plus the prior release's records commit `e9fc37a`, 9 commits fast-forwarded `430c5f6..6ec418e`). Brandon typed `/wwc:job docs/supabase-r2-slice.md` to start the job (22 Dec), `/wwc:release` cleanly at the plate (23 Dec, 05:07), and `"go"` at the release stop (05:15). The push ran the migrations workflow's live job for the first time (run `51366209109`, success): with no live database and no `SUPABASE_DB_URL_LIVE`, it ran the tests and the typecheck and applied nothing.
+
+---
+
 ## 23 December 2026: Explicit Data API grants, Row-Level Security on every partition, and a throwaway sign-in in the storage smoke
 
 Builder's calls, made in the storage plumbing job on 22 December 2026 and said at its plate (`docs/reports/2026-12-22-supabase-r2.md`). Brandon typed `/wwc:release` at the plate at 05:07 on 23 December 2026, clean, with no failure named.
