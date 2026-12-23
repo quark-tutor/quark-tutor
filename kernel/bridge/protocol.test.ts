@@ -22,7 +22,7 @@ describe("Kernel <-> Cartridge wire contract", () => {
       readingBand: "chapter_books",
       ageBand: 9,
       settings: {},
-      skills: { "math.times-3-4": { place: "working", pKnown: 0.4 } },
+      skills: { "math.times-3-4": { place: "practicing", pKnown: 0.4 } },
       state: {},
       revision: 0,
       assignment: null,

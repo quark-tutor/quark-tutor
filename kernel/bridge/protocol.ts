@@ -8,13 +8,26 @@ export const MAX_TELEMETRY_STRING_CHARS = 48; // enum-like tags only; never free
 export const RUSH_THRESHOLD_MS = 1_200;
 
 export type ReadingBand = "read_to" | "reads_alone" | "chapter_books" | "fluent";
-export type InputMode = "talk" | "tap" | "type";
-export type TurnMode = "teach" | "check" | "practice";
-export type TurnOutcome = "right" | "close" | "hint" | "miss" | "dont_know" | "handoff" | "info";
+export const MAX_SKILL_KEYS = 16;
+export const MAX_CHILD_INPUT_CHARS = 500;
+
+// The lists below are the same as the checks in supabase/migrations/0001_kernel_foundation.sql
+// (learning_events.mode, .outcome and .input_mode, and skill_states.place).
+export const INPUT_MODES = ["talk", "tap", "type"] as const;
+export type InputMode = (typeof INPUT_MODES)[number];
+export const TURN_MODES = ["explore", "teach", "practice", "check", "benchmark"] as const;
+export type TurnMode = (typeof TURN_MODES)[number];
+export const TURN_OUTCOMES = ["right", "close", "hint", "miss", "dont_know", "handoff", "info"] as const;
+export type TurnOutcome = (typeof TURN_OUTCOMES)[number];
 export type SessionAction = "continue" | "slow_down" | "end_session";
 
+// What the answer judge can say of one answer. "hint" means the child answered the most recent
+// clue instead of the question: thinking on the way, so the question is asked again.
+export const JUDGE_VERDICTS = ["right", "close", "hint", "not_yet", "not_a_guess"] as const;
+export type JudgeVerdict = (typeof JUDGE_VERDICTS)[number];
+
 export type SkillSlice = {
-  place: "not_yet" | "working" | "done";
+  place: "not_yet" | "practicing" | "checked" | "verified";
   pKnown: number;
 };
 
@@ -71,7 +84,7 @@ export type KernelToCartridgeMessage =
       type: "kernel:judgeResult";
       payload: {
         requestId: string;
-        verdict: "right" | "close" | "hint" | "not_yet" | "not_a_guess";
+        verdict: JudgeVerdict;
         fallbackUsed: boolean;
       };
     }
@@ -116,6 +129,8 @@ export type CartridgeToKernelMessage =
         acceptedAnswers: string[];
         childAnswer: string;
         hintsShown: string[];
+        cardText?: string; // the passage the child read, so a model judge sees what the child saw
+        rubric?: string; // an optional note on what counts as right
       };
     }
   | {
@@ -194,7 +209,10 @@ export function isCartridgeMessage(data: unknown): data is CartridgeToKernelMess
         typeof data.payload.requestId === "string" &&
         typeof data.payload.prompt === "string" &&
         Array.isArray(data.payload.acceptedAnswers) &&
-        typeof data.payload.childAnswer === "string"
+        typeof data.payload.childAnswer === "string" &&
+        (data.payload.hintsShown === undefined || Array.isArray(data.payload.hintsShown)) &&
+        (data.payload.cardText === undefined || typeof data.payload.cardText === "string") &&
+        (data.payload.rubric === undefined || typeof data.payload.rubric === "string")
       );
     case "cartridge:commitTurn":
       return (
@@ -250,9 +268,74 @@ export type KernelStoreState = {
   events: (LearningEventInput & { rushed: boolean; revision: number })[];
 };
 
+export type TurnCommit = Extract<CartridgeToKernelMessage, { type: "cartridge:commitTurn" }>["payload"];
+
+// Everything a turn must be before it is saved, whether in the preview's own memory or in
+// Postgres: null when it may be saved, otherwise the plain-words reason it may not. The payload is
+// read as untrusted, because a Cartridge is.
+export function turnCommitProblem(commit: TurnCommit): string | null {
+  if (!isPlainObject(commit.nextState)) return "nextState must be an object.";
+  let serialized: string;
+  try {
+    serialized = JSON.stringify(commit.nextState);
+  } catch {
+    return "nextState cannot be saved as JSON.";
+  }
+  if (new TextEncoder().encode(serialized).byteLength > MAX_STATE_BYTES) {
+    return `State exceeds ${MAX_STATE_BYTES} byte limit.`;
+  }
+
+  const ev: LearningEventInput = commit.event;
+  if (!isPlainObject(ev)) return "event must be an object.";
+  if (typeof ev.parentSummary !== "string" || !ev.parentSummary || ev.parentSummary.length > MAX_SUMMARY_CHARS) {
+    return `parentSummary is required and must be <= ${MAX_SUMMARY_CHARS} characters.`;
+  }
+  if (!(TURN_MODES as readonly string[]).includes(ev.mode)) return `mode must be one of: ${TURN_MODES.join(", ")}.`;
+  if (!(TURN_OUTCOMES as readonly string[]).includes(ev.outcome)) {
+    return `outcome must be one of: ${TURN_OUTCOMES.join(", ")}.`;
+  }
+  if (!(INPUT_MODES as readonly string[]).includes(ev.inputMode)) {
+    return `inputMode must be one of: ${INPUT_MODES.join(", ")}.`;
+  }
+  if (!Number.isInteger(ev.hintsUsed) || ev.hintsUsed < 0) return "hintsUsed must be a whole number, 0 or more.";
+  if (typeof ev.durationMs !== "number" || !Number.isFinite(ev.durationMs) || ev.durationMs < 0) {
+    return "durationMs must be a number, 0 or more.";
+  }
+  if (
+    !Array.isArray(ev.skillKeys) ||
+    ev.skillKeys.length > MAX_SKILL_KEYS ||
+    ev.skillKeys.some((key) => typeof key !== "string" || !key || key.length > 120)
+  ) {
+    return `skillKeys must be at most ${MAX_SKILL_KEYS} short skill keys.`;
+  }
+  if (ev.childInput !== undefined && typeof ev.childInput !== "string") return "childInput must be text.";
+  if (ev.telemetry !== undefined && !isPlainObject(ev.telemetry)) return "telemetry must be an object.";
+  return validateTelemetry(ev.telemetry);
+}
+
+// Rule 4, calm conduct on rushing. A turn answered in under RUSH_THRESHOLD_MS is rushed (a tap
+// that only moves on, outcome "info", never is). The tally goes up by one for a rushed turn and
+// down by one for an unrushed one: at 2 the child is asked to slow down, at 4 the session ends.
+export function isRushedTurn(event: Pick<LearningEventInput, "outcome" | "durationMs">): boolean {
+  return event.outcome !== "info" && event.durationMs >= 0 && event.durationMs < RUSH_THRESHOLD_MS;
+}
+
+export function nextRushCount(recentRushes: number, rushed: boolean): number {
+  return rushed ? recentRushes + 1 : Math.max(0, recentRushes - 1);
+}
+
+export function sessionActionFor(recentRushes: number): SessionAction {
+  return recentRushes >= 4 ? "end_session" : recentRushes >= 2 ? "slow_down" : "continue";
+}
+
+// The tally after a run of turns, oldest first: how the server reads it back from a session.
+export function rushCountOf(rushedFlags: readonly boolean[]): number {
+  return rushedFlags.reduce((tally, rushed) => nextRushCount(tally, rushed), 0);
+}
+
 export function applyTurnCommit(
   store: KernelStoreState,
-  commit: Extract<CartridgeToKernelMessage, { type: "cartridge:commitTurn" }>["payload"],
+  commit: TurnCommit,
 ): { ok: boolean; revision: number; sessionAction: SessionAction; error?: string } {
   if (commit.expectedRevision !== store.revision) {
     return {
@@ -263,41 +346,19 @@ export function applyTurnCommit(
     };
   }
 
-  const serialized = JSON.stringify(commit.nextState);
-  if (new TextEncoder().encode(serialized).byteLength > MAX_STATE_BYTES) {
-    return {
-      ok: false,
-      revision: store.revision,
-      sessionAction: "continue",
-      error: `State exceeds ${MAX_STATE_BYTES} byte limit.`,
-    };
+  const problem = turnCommitProblem(commit);
+  if (problem) {
+    return { ok: false, revision: store.revision, sessionAction: "continue", error: problem };
   }
 
   const ev = commit.event;
-  if (!ev.parentSummary || ev.parentSummary.length > MAX_SUMMARY_CHARS) {
-    return {
-      ok: false,
-      revision: store.revision,
-      sessionAction: "continue",
-      error: `parentSummary is required and must be <= ${MAX_SUMMARY_CHARS} characters.`,
-    };
-  }
-
-  const telemetryError = validateTelemetry(ev.telemetry);
-  if (telemetryError) {
-    return { ok: false, revision: store.revision, sessionAction: "continue", error: telemetryError };
-  }
-
-  const rushed = ev.outcome !== "info" && ev.durationMs >= 0 && ev.durationMs < RUSH_THRESHOLD_MS;
-  store.recentRushes = rushed ? store.recentRushes + 1 : Math.max(0, store.recentRushes - 1);
+  const rushed = isRushedTurn(ev);
+  store.recentRushes = nextRushCount(store.recentRushes, rushed);
   store.revision += 1;
   store.state = commit.nextState;
   store.events.push({ ...ev, rushed, revision: store.revision });
 
-  const sessionAction: SessionAction =
-    store.recentRushes >= 4 ? "end_session" : store.recentRushes >= 2 ? "slow_down" : "continue";
-
-  return { ok: true, revision: store.revision, sessionAction };
+  return { ok: true, revision: store.revision, sessionAction: sessionActionFor(store.recentRushes) };
 }
 
 const JUDGE_STOP_WORDS = new Set([
@@ -357,21 +418,31 @@ function stemWord(word: string): string {
   return w;
 }
 
+function cleanAnswer(raw: string): string {
+  return expandContractions(raw)
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s]/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+// A blank, or "I don't know" in its plainest forms: no attempt at the question. Decided by rule
+// before any model is asked, so it costs no tokens.
+export function isObviousNonGuess(childAnswer: string): boolean {
+  const guess = cleanAnswer(childAnswer);
+  return !guess || /^(i do not know|i dont know|idk|no idea|not sure|skip|help)$/i.test(guess);
+}
+
 // Deterministic rule-based answer judge fallback ($0 cost, zero latency, Rule 3 safe).
 // Supports natural human phrasing via contraction expansion, stop-word ignoring (preserving negations),
 // and light morphological stemming against concise concept groups.
 export function judgeByWordRule(acceptedAnswers: string[], childAnswer: string): "right" | "not_yet" | "not_a_guess" {
-  const clean = (s: string) =>
-    expandContractions(s)
-      .toLowerCase()
-      .replace(/[^\p{L}\p{N}\s]/gu, " ")
-      .replace(/\s+/g, " ")
-      .trim();
+  const clean = cleanAnswer;
 
-  const guess = clean(childAnswer);
-  if (!guess || /^(i do not know|i dont know|idk|no idea|not sure|skip|help)$/i.test(guess)) {
+  if (isObviousNonGuess(childAnswer)) {
     return "not_a_guess";
   }
+  const guess = clean(childAnswer);
 
   const rawGuessTokens = guess.split(" ");
   const guessTokenSet = new Set<string>(rawGuessTokens);

@@ -267,6 +267,7 @@ function buildInquirySrcDoc(word: string, cartridgeId: string, unit: InquiryUnit
     let openedAt = Date.now();
     let pendingGuess = "";
     let pendingMode = "talk";
+    let pendingJudgeId = "";
     let synthCtx = null;
 
     function activeLayers() {
@@ -528,6 +529,7 @@ function buildInquirySrcDoc(word: string, cartridgeId: string, unit: InquiryUnit
         state = { ...state, layerIndex: state.layerIndex + 1, hintsShown: 0, layerCleared: false };
       }
       hideStatus();
+      pendingJudgeId = "";
       openedAt = Date.now();
       window.parent.postMessage({
         type: "cartridge:commitTurn",
@@ -537,7 +539,7 @@ function buildInquirySrcDoc(word: string, cartridgeId: string, unit: InquiryUnit
           nextState: state,
           event: {
             skillKeys: UNIT.skillKeys,
-            mode: "teach",
+            mode: "explore",
             outcome: "info",
             hintsUsed: 0,
             durationMs: 0,
@@ -602,6 +604,7 @@ function buildInquirySrcDoc(word: string, cartridgeId: string, unit: InquiryUnit
       if (msg.type === "kernel:boot") {
         booted = true;
         lastReportedHeight = 0;
+        pendingJudgeId = "";
         revision = msg.payload.revision || 0;
         if (typeof msg.payload.mediaOrigin === "string") {
           mediaOrigin = msg.payload.mediaOrigin;
@@ -618,26 +621,34 @@ function buildInquirySrcDoc(word: string, cartridgeId: string, unit: InquiryUnit
         return;
       }
 
-      if (msg.type === "kernel:childInput" && !state.layerCleared) {
+      // One answer is judged at a time: a second answer sent while the first is still with the judge is ignored.
+      if (msg.type === "kernel:childInput" && !state.layerCleared && !pendingJudgeId) {
         pendingGuess = msg.payload.text;
         pendingMode = msg.payload.inputMode || "talk";
         const L = activeLayers()[state.layerIndex];
+        const judgeId = "j-" + Date.now() + "-" + Math.random().toString(36).slice(2, 8);
+        pendingJudgeId = judgeId;
+        setTimeout(() => { if (pendingJudgeId === judgeId) pendingJudgeId = ""; }, 15000);
         window.parent.postMessage({
           type: "cartridge:judge",
           payload: {
-            requestId: "j-" + Date.now(),
+            requestId: judgeId,
             prompt: L.question,
             acceptedAnswers: L.accepted,
             childAnswer: pendingGuess,
-            hintsShown: L.hints.slice(0, state.hintsShown)
+            hintsShown: L.hints.slice(0, state.hintsShown),
+            cardText: L.phrases.join(" ")
           }
         }, "*");
       }
 
       if (msg.type === "kernel:judgeResult") {
+        if (!pendingJudgeId || msg.payload.requestId !== pendingJudgeId) return;
+        pendingJudgeId = "";
         const layers = activeLayers();
         const L = layers[state.layerIndex];
-        const v = msg.payload.verdict;
+        // An answer to a clue only counts as one while a clue is showing.
+        const v = msg.payload.verdict === "hint" && state.hintsShown === 0 ? "not_yet" : msg.payload.verdict;
         const elapsed = Date.now() - openedAt;
         openedAt = Date.now();
 
@@ -654,11 +665,17 @@ function buildInquirySrcDoc(word: string, cartridgeId: string, unit: InquiryUnit
           state = { ...state, layerCleared: true };
           summary = WORD_LABEL + " (" + L.title + "): answered Layer " + (state.layerIndex + 1) + " right.";
           showStatus("That's it! You can move on cleanly, or go deeper below if you're curious.");
+        } else if (v === "hint") {
+          // Thinking on the way: the clue is kept, no new clue is used, and the question is asked again.
+          outcome = "hint";
+          summary = WORD_LABEL + " (" + L.title + "): answered clue " + state.hintsShown + " on the way to the question.";
+          showStatus("Good thinking. Now, the question: " + L.question);
         } else if (state.hintsShown < L.hints.length) {
           outcome = v === "close" ? "close" : "miss";
           state = { ...state, hintsShown: state.hintsShown + 1 };
-          summary = WORD_LABEL + " (" + L.title + "): opened clue " + state.hintsShown + ".";
-          hideStatus();
+          summary = WORD_LABEL + " (" + L.title + "): " + (v === "close" ? "close, " : "") + "opened clue " + state.hintsShown + ".";
+          if (v === "close") showStatus("You're close.");
+          else hideStatus();
         } else {
           outcome = "handoff";
           state = { ...state, layerCleared: true };
@@ -674,7 +691,7 @@ function buildInquirySrcDoc(word: string, cartridgeId: string, unit: InquiryUnit
             nextState: state,
             event: {
               skillKeys: UNIT.skillKeys,
-              mode: "teach",
+              mode: "explore",
               outcome,
               hintsUsed: state.hintsShown,
               durationMs: elapsed,

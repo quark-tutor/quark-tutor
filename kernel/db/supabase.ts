@@ -45,6 +45,12 @@ export function createPublishableSupabaseClient(env: Env = process.env): Supabas
   return createClient(projectUrl(url), key, { auth: SERVER_AUTH });
 }
 
+// Whether this host holds what createServiceSupabaseClient() needs. The public site holds neither
+// variable, so its routes ask this first and carry on with no database instead of throwing.
+export function hasServiceSupabaseEnv(env: Env = process.env): boolean {
+  return Boolean(env.NEXT_PUBLIC_SUPABASE_URL?.trim() && env.SUPABASE_SECRET_KEY?.trim());
+}
+
 export function createServiceSupabaseClient(env: Env = process.env): SupabaseClient {
   const [url, key] = readEnv(env, ["NEXT_PUBLIC_SUPABASE_URL", "SUPABASE_SECRET_KEY"]);
   if (key.startsWith("sb_publishable_")) {

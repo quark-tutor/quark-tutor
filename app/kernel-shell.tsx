@@ -8,13 +8,20 @@ import {
   applyTurnCommit,
   assertPrivacySafeBoot,
   isCartridgeMessage,
+  isRushedTurn,
+  JUDGE_VERDICTS,
   judgeByWordRule,
+  nextRushCount,
   PROTOCOL_VERSION,
+  type CartridgeToKernelMessage,
   type InputConfig,
+  type JudgeVerdict,
   type KernelBootPayload,
   type KernelStoreState,
   type KernelToCartridgeMessage,
   type ReadableLine,
+  type SessionAction,
+  type TurnCommit,
 } from "@/kernel/bridge/protocol";
 import { toSsmlWithHawaiianIpa } from "@/kernel/speech/pronunciation";
 import type { OnDeviceModelKey } from "@/kernel/speech/webgpu-stt-worker";
@@ -25,6 +32,29 @@ const MAX_HOLD_MS = 30_000;
 const DEFAULT_FRAME_HEIGHT = 520;
 const MIN_FRAME_HEIGHT = 320;
 const MAX_FRAME_HEIGHT = 2_400;
+// The server's judge answers within 3 seconds; past this the word rule judges in the browser instead.
+const JUDGE_CLIENT_TIMEOUT_MS = 6_000;
+
+// Rule 4, calm conduct on rushing: the two lines the Kernel says, and nothing sharper.
+const SLOW_DOWN_LINE = "Take your time and think it through before answering.";
+const SESSION_PAUSED_LINE = "That's a good place to pause for now. Come back when you're ready to take your time.";
+
+type JudgePayload = Extract<CartridgeToKernelMessage, { type: "cartridge:judge" }>["payload"];
+type JudgeSource = "anthropic" | "gemini" | "word-rule";
+type JudgeReply = { verdict: JudgeVerdict; fallbackUsed: boolean; source: JudgeSource };
+
+function isJudgeReply(data: unknown): data is JudgeReply {
+  const d = data as Partial<JudgeReply> | null;
+  return (
+    typeof d === "object" &&
+    d !== null &&
+    (JUDGE_VERDICTS as readonly string[]).includes(String(d.verdict)) &&
+    typeof d.fallbackUsed === "boolean" &&
+    (d.source === "anthropic" || d.source === "gemini" || d.source === "word-rule")
+  );
+}
+
+const JSON_HEADERS = { "Content-Type": "application/json" } as const;
 
 type SttEngineChoice = "moonshine-base" | "whisper-base" | "whisper-turbo" | "google-chirp3";
 
@@ -109,6 +139,25 @@ export function KernelShell() {
   const [securityReport, setSecurityReport] = useState<string | null>(null);
   const [frameHeight, setFrameHeight] = useState<number>(DEFAULT_FRAME_HEIGHT);
 
+  // Answer judge: one answer is with the judge at a time. The last source is shown in the lab only.
+  const [judging, setJudging] = useState<boolean>(false);
+  const [lastJudge, setLastJudge] = useState<(JudgeReply & { ms: number }) | null>(null);
+  // Set when rushing ends the session: no tile opens again until the page is loaded afresh.
+  const [sessionPaused, setSessionPaused] = useState<boolean>(false);
+
+  // Paired-device persistence. An unpaired screen (the public preview) keeps every turn in
+  // `storesRef` and never calls /api/kernel/turn.
+  const [paired, setPaired] = useState<boolean>(false);
+  const pairedProbeRef = useRef<Promise<boolean> | null>(null);
+  const sessionIdRef = useRef<string | null>(null);
+  const persistedRef = useRef<Record<string, boolean>>({});
+  const bootCacheRef = useRef<{ key: string; boot: Promise<KernelBootPayload>; sending: boolean } | null>(null);
+  const commitChainRef = useRef<Promise<void>>(Promise.resolve());
+  const activeIdRef = useRef<string | null>(null);
+  const openSeqRef = useRef<number>(0);
+  const completedTilesRef = useRef<Set<string>>(new Set());
+  const dailyWallIdsRef = useRef<string[]>([]);
+
   // Read-Along state
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const readAbortRef = useRef<boolean>(false);
@@ -145,6 +194,7 @@ export function KernelShell() {
     new Map(),
     {},
   );
+  dailyWallIdsRef.current = dailyWall.map((tile) => tile.cartridgeId);
 
   function sendToCartridge(msg: KernelToCartridgeMessage) {
     iframeRef.current?.contentWindow?.postMessage(msg, "*");
@@ -159,6 +209,26 @@ export function KernelShell() {
       .then((r) => r.json())
       .then((d) => setSpeechStatus(d))
       .catch(() => undefined);
+
+    // Is this screen a paired device? One small request; an unpaired screen never asks again.
+    pairedProbeRef.current = fetch("/api/kernel/session", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((d: { paired?: boolean }) => d?.paired === true)
+      .catch(() => false);
+    void pairedProbeRef.current.then(setPaired);
+
+    // A paired child who leaves the page ends the session ("child_left").
+    const onPageHide = () => {
+      const sessionId = sessionIdRef.current;
+      if (!sessionId) return;
+      sessionIdRef.current = null;
+      navigator.sendBeacon(
+        "/api/kernel/session",
+        new Blob([JSON.stringify({ action: "end", sessionId, reason: "child_left" })], { type: "application/json" }),
+      );
+    };
+    window.addEventListener("pagehide", onPageHide);
+    return () => window.removeEventListener("pagehide", onPageHide);
   }, []);
 
   // Initialize On-Device WebGPU STT Worker
@@ -229,38 +299,19 @@ export function KernelShell() {
         setInputConfig(msg.payload.inputConfig);
       }
 
-      if (msg.type === "cartridge:judge") {
-        const verdict = judgeByWordRule(msg.payload.acceptedAnswers, msg.payload.childAnswer);
-        sendToCartridge({
-          type: "kernel:judgeResult",
-          payload: { requestId: msg.payload.requestId, verdict, fallbackUsed: true },
-        });
+      if (msg.type === "cartridge:judge" && activeId) {
+        void judgeForCartridge(activeId, msg.payload);
       }
 
       if (msg.type === "cartridge:commitTurn" && activeId) {
-        const store = (storesRef.current[activeId] ??= { revision: 0, state: {}, recentRushes: 0, events: [] });
-        const result = applyTurnCommit(store, msg.payload);
-        setStoreSnapshot({
-          revision: store.revision,
-          state: { ...store.state },
-          recentRushes: store.recentRushes,
-          events: [...store.events],
-        });
-        if (result.sessionAction === "slow_down") {
-          setNotice("Kernel Conduct Rule: Let's slow down and think it through before guessing.");
-        } else if (result.sessionAction === "end_session") {
-          setNotice("Kernel Conduct Rule: Let's stop here for now. Here is something to think about until next time.");
+        if (persistedRef.current[activeId]) {
+          // One Cartridge's turns are saved in the order it sent them.
+          const forId = activeId;
+          const commit = msg.payload;
+          commitChainRef.current = commitChainRef.current.then(() => commitPersisted(forId, commit)).catch(() => undefined);
+        } else {
+          commitLocal(activeId, msg.payload);
         }
-        sendToCartridge({
-          type: "kernel:commitAck",
-          payload: {
-            requestId: msg.payload.requestId,
-            ok: result.ok,
-            revision: result.revision,
-            sessionAction: result.sessionAction,
-            error: result.error,
-          },
-        });
       }
 
       if (msg.type === "cartridge:completeTile") {
@@ -269,6 +320,8 @@ export function KernelShell() {
           setNotice(`Handoff for Home: ${msg.payload.handoffLine}`);
         }
         if (msg.payload.reason === "done_today") {
+          if (activeId) completedTilesRef.current.add(activeId);
+          endSessionIfWallDone();
           setActiveId(null);
         }
       }
@@ -288,6 +341,9 @@ export function KernelShell() {
     }
 
     window.addEventListener("message", onMessage);
+    activeIdRef.current = activeId;
+    openSeqRef.current += 1;
+    setJudging(false);
     if (activeId) {
       setFrameHeight(DEFAULT_FRAME_HEIGHT);
       handleIframeLoad();
@@ -295,40 +351,247 @@ export function KernelShell() {
     return () => window.removeEventListener("message", onMessage);
   }, [activeId]);
 
-  function handleIframeLoad() {
-    if (!activeId) return;
-    stopReadAlong();
-    setNotice(null);
-    setSecurityReport(null);
-    const store = (storesRef.current[activeId] ??= { revision: 0, state: {}, recentRushes: 0, events: [] });
+  function showStore(store: KernelStoreState) {
     setStoreSnapshot({
       revision: store.revision,
       state: { ...store.state },
       recentRushes: store.recentRushes,
       events: [...store.events],
     });
+  }
 
-    const boot: KernelBootPayload = {
+  // The preview's own boot payload: demo seeds and this page's in-memory state.
+  function previewBoot(cartridgeId: string, store: KernelStoreState): KernelBootPayload {
+    return {
       protocolVersion: PROTOCOL_VERSION,
-      cartridgeId: activeId,
+      cartridgeId,
       today: new Date().toISOString().slice(0, 10),
-      childSeed: `hmac-child-${activeId}-demo`,
-      familySeed: `hmac-family-${activeId}-demo`,
+      childSeed: `hmac-child-${cartridgeId}-demo`,
+      familySeed: `hmac-family-${cartridgeId}-demo`,
       sharedDaysPlayed: 1,
       readingBand: "chapter_books",
       ageBand: 9,
-      mediaOrigin: mediaOrigin || (typeof window !== "undefined" ? window.location.origin : undefined),
       settings: {},
       skills: {
-        "math.times-3-4": { place: "working", pKnown: 0.45 },
-        "science.engineering.optics": { place: "working", pKnown: 0.3 },
+        "math.times-3-4": { place: "practicing", pKnown: 0.45 },
+        "science.engineering.optics": { place: "practicing", pKnown: 0.3 },
       },
       state: store.state,
       revision: store.revision,
       assignment: null,
     };
-    assertPrivacySafeBoot(boot);
-    sendToCartridge({ type: "kernel:boot", payload: boot });
+  }
+
+  // A paired device's boot payload: the saved state, the child's skills and the per-Cartridge
+  // seeds, from the server. Null when this Cartridge cannot be booted from there (it is not
+  // registered yet, or the server is out of reach); the tile then runs as a preview.
+  async function persistedBoot(cartridgeId: string): Promise<KernelBootPayload | null> {
+    try {
+      const res = await fetch("/api/kernel/session", {
+        method: "POST",
+        headers: JSON_HEADERS,
+        body: JSON.stringify({ cartridgeId }),
+        cache: "no-store",
+      });
+      const data = (await res.json()) as { paired?: boolean; sessionId?: string; boot?: KernelBootPayload };
+      if (!res.ok || data.paired !== true || typeof data.sessionId !== "string" || !data.boot) return null;
+      sessionIdRef.current = data.sessionId;
+      return data.boot;
+    } catch {
+      return null;
+    }
+  }
+
+  async function bootFor(cartridgeId: string): Promise<KernelBootPayload> {
+    const store = (storesRef.current[cartridgeId] ??= { revision: 0, state: {}, recentRushes: 0, events: [] });
+    const isPaired = await (pairedProbeRef.current ?? Promise.resolve(false));
+    const saved = isPaired ? await persistedBoot(cartridgeId) : null;
+    persistedRef.current[cartridgeId] = saved !== null;
+    if (!saved) return previewBoot(cartridgeId, store);
+    // The page's own copy mirrors what the server holds, for the wall's badges and the lab.
+    store.revision = saved.revision;
+    store.state = saved.state;
+    return saved;
+  }
+
+  function handleIframeLoad() {
+    const cartridgeId = activeId;
+    if (!cartridgeId) return;
+    stopReadAlong();
+    setNotice(null);
+    setSecurityReport(null);
+
+    // A Cartridge says hello until it is booted. Every hello of one opening is answered from one
+    // boot, so a paired screen asks the server once.
+    const key = `${cartridgeId}#${openSeqRef.current}`;
+    if (bootCacheRef.current?.key !== key) bootCacheRef.current = { key, boot: bootFor(cartridgeId), sending: false };
+    const pending = bootCacheRef.current;
+    if (pending.sending) return;
+    pending.sending = true;
+    void pending.boot
+      .then((bootPayload) => {
+        if (activeIdRef.current !== cartridgeId || bootCacheRef.current !== pending) return;
+        // The page's copy is what was last saved, so a Cartridge that reloads picks up from there.
+        const store = (storesRef.current[cartridgeId] ??= { revision: 0, state: {}, recentRushes: 0, events: [] });
+        showStore(store);
+        const boot: KernelBootPayload = {
+          ...bootPayload,
+          state: store.state,
+          revision: store.revision,
+          mediaOrigin: mediaOrigin || window.location.origin,
+        };
+        assertPrivacySafeBoot(boot);
+        sendToCartridge({ type: "kernel:boot", payload: boot });
+      })
+      .finally(() => {
+        pending.sending = false;
+      });
+  }
+
+  // Ask the server's judge; if it cannot be reached, the word rule judges here in the browser.
+  // Only the six fields the judge needs are sent, whatever else a Cartridge put in its message.
+  async function judgeForCartridge(cartridgeId: string, payload: JudgePayload) {
+    const opening = openSeqRef.current;
+    setJudging(true);
+    const began = performance.now();
+    let reply: JudgeReply | null = null;
+    try {
+      const res = await fetch("/api/kernel/judge", {
+        method: "POST",
+        headers: JSON_HEADERS,
+        cache: "no-store",
+        signal: AbortSignal.timeout(JUDGE_CLIENT_TIMEOUT_MS),
+        body: JSON.stringify({
+          prompt: payload.prompt,
+          acceptedAnswers: payload.acceptedAnswers,
+          childAnswer: payload.childAnswer,
+          hintsShown: payload.hintsShown ?? [],
+          cardText: payload.cardText,
+          rubric: payload.rubric,
+        }),
+      });
+      const data: unknown = res.ok ? await res.json() : null;
+      if (isJudgeReply(data)) reply = data;
+    } catch {
+      // offline, or too slow: the word rule below
+    }
+    reply ??= {
+      verdict: judgeByWordRule(payload.acceptedAnswers, payload.childAnswer),
+      fallbackUsed: true,
+      source: "word-rule",
+    };
+    setLastJudge({ ...reply, ms: Math.round(performance.now() - began) });
+    if (activeIdRef.current !== cartridgeId || openSeqRef.current !== opening) return; // the child went back to the wall
+    setJudging(false);
+    sendToCartridge({
+      type: "kernel:judgeResult",
+      payload: { requestId: payload.requestId, verdict: reply.verdict, fallbackUsed: reply.fallbackUsed },
+    });
+  }
+
+  // Rule 4: a calm word at two rushed answers, and a calm end at four. No scolding either way.
+  function applySessionAction(action: SessionAction) {
+    if (action === "slow_down") {
+      setNotice(SLOW_DOWN_LINE);
+    } else if (action === "end_session") {
+      stopReadAlong();
+      sessionIdRef.current = null; // the server has already closed it, as "rushing"
+      setSessionPaused(true);
+      setActiveId(null);
+    }
+  }
+
+  function ackCommit(
+    cartridgeId: string,
+    requestId: string,
+    result: { ok: boolean; revision: number; sessionAction: SessionAction; error?: string },
+  ) {
+    if (activeIdRef.current === cartridgeId) {
+      sendToCartridge({
+        type: "kernel:commitAck",
+        payload: { requestId, ok: result.ok, revision: result.revision, sessionAction: result.sessionAction, error: result.error },
+      });
+    }
+    if (result.ok) applySessionAction(result.sessionAction);
+  }
+
+  // The preview: the turn is kept in this page's memory, by the same rules the server applies.
+  function commitLocal(cartridgeId: string, commit: TurnCommit) {
+    const store = (storesRef.current[cartridgeId] ??= { revision: 0, state: {}, recentRushes: 0, events: [] });
+    const result = applyTurnCommit(store, commit);
+    showStore(store);
+    ackCommit(cartridgeId, commit.requestId, result);
+  }
+
+  // A paired device: the turn is saved by the server, for this device's child.
+  async function commitPersisted(cartridgeId: string, commit: TurnCommit) {
+    const store = (storesRef.current[cartridgeId] ??= { revision: 0, state: {}, recentRushes: 0, events: [] });
+    // No open session (the page came back after the child left it): start or resume one first.
+    if (!sessionIdRef.current) await persistedBoot(cartridgeId);
+    const sessionId = sessionIdRef.current;
+    if (!sessionId) {
+      return ackCommit(cartridgeId, commit.requestId, { ok: false, revision: store.revision, sessionAction: "continue", error: "No open session." });
+    }
+
+    type Saved = { ok?: boolean; revision?: number; sessionAction?: SessionAction; code?: string; error?: string };
+    let status = 0;
+    let saved: Saved | null = null;
+    try {
+      const res = await fetch("/api/kernel/turn", {
+        method: "POST",
+        headers: JSON_HEADERS,
+        cache: "no-store",
+        body: JSON.stringify({
+          sessionId,
+          cartridgeId,
+          requestId: commit.requestId,
+          // A turn sent before the last one was acknowledged still follows it.
+          expectedRevision: Math.max(commit.expectedRevision, store.revision),
+          nextState: commit.nextState,
+          event: commit.event,
+        }),
+      });
+      status = res.status;
+      saved = (await res.json()) as Saved;
+    } catch {
+      // out of reach: the turn is not saved, and the Cartridge is told so
+    }
+
+    if (status === 200 && saved?.ok === true && typeof saved.revision === "number") {
+      const rushed = isRushedTurn(commit.event);
+      store.revision = saved.revision;
+      store.state = commit.nextState;
+      store.recentRushes = nextRushCount(store.recentRushes, rushed);
+      store.events.push({ ...commit.event, rushed, revision: saved.revision });
+      if (activeIdRef.current === cartridgeId) showStore(store);
+      return ackCommit(cartridgeId, commit.requestId, { ok: true, revision: saved.revision, sessionAction: saved.sessionAction ?? "continue" });
+    }
+
+    ackCommit(cartridgeId, commit.requestId, {
+      ok: false,
+      revision: typeof saved?.revision === "number" ? saved.revision : store.revision,
+      sessionAction: "continue",
+      error: saved?.error ?? "The turn could not be saved.",
+    });
+    // The saved state moved on without this page (another screen, say): start again from it.
+    if (status === 409 && saved?.code === "revision_mismatch" && activeIdRef.current === cartridgeId) {
+      bootCacheRef.current = null;
+      openSeqRef.current += 1;
+      handleIframeLoad();
+    }
+  }
+
+  // A paired child who has finished every tile on today's wall ends the session ("done_today").
+  function endSessionIfWallDone() {
+    const sessionId = sessionIdRef.current;
+    if (!sessionId || !dailyWallIdsRef.current.every((id) => completedTilesRef.current.has(id))) return;
+    sessionIdRef.current = null;
+    void fetch("/api/kernel/session", {
+      method: "POST",
+      headers: JSON_HEADERS,
+      body: JSON.stringify({ action: "end", sessionId, reason: "done_today" }),
+      keepalive: true,
+    }).catch(() => undefined);
   }
 
   // Calm Read-Aloud: single continuous MP3 started synchronously inside the tap gesture
@@ -616,7 +879,7 @@ export function KernelShell() {
 
   function submitAnswer() {
     const trimmed = draftAnswer.trim();
-    if (!trimmed || !inputConfig.enabled) return;
+    if (!trimmed || !inputConfig.enabled || judging) return;
     sendToCartridge({ type: "kernel:childInput", payload: { text: trimmed, inputMode: lastInputMode } });
     setDraftAnswer("");
   }
@@ -646,6 +909,7 @@ export function KernelShell() {
                   key={spec.id}
                   type="button"
                   className={`${styles.wallTile} ${rightTurns > 0 ? styles.wallTileExplored : ""}`}
+                  disabled={sessionPaused}
                   onClick={() => setActiveId(spec.id)}
                 >
                   <div>
@@ -657,7 +921,7 @@ export function KernelShell() {
               );
             })}
           </div>
-          {notice && <div className={styles.notice}>{notice}</div>}
+          {(sessionPaused || notice) && <div className={styles.notice}>{sessionPaused ? SESSION_PAUSED_LINE : notice}</div>}
         </section>
       ) : (
         <>
@@ -735,10 +999,10 @@ export function KernelShell() {
                 <button
                   type="button"
                   className={styles.submitBtn}
-                  disabled={!draftAnswer.trim()}
+                  disabled={!draftAnswer.trim() || judging}
                   onClick={submitAnswer}
                 >
-                  {inputConfig.submitLabel}
+                  {judging ? "One moment…" : inputConfig.submitLabel}
                 </button>
               </div>
             )}
@@ -803,7 +1067,14 @@ export function KernelShell() {
                 : speechStatus.groqConfigured
                   ? "Connected"
                   : "Not set (.env.local)"}
-            </strong>
+            </strong>{" "}
+            &bull; Answer judge:{" "}
+            <strong>
+              {lastJudge
+                ? `${lastJudge.source}${lastJudge.fallbackUsed ? " (fallback)" : ""}, ${lastJudge.verdict}, ${lastJudge.ms} ms`
+                : "no answer judged yet"}
+            </strong>{" "}
+            &bull; Turns kept: <strong>{paired ? "paired device (Postgres)" : "this page only (preview)"}</strong>
           </p>
 
           <div style={{ display: "flex", gap: "16px", flexWrap: "wrap", alignItems: "center", fontSize: "13px", marginTop: "8px" }}>
