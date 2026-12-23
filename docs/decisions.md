@@ -4,6 +4,12 @@ Every product, architecture, and workflow decision `quark-tutor` rests on, newes
 
 ---
 
+## 23 December 2026: Released to `main` (`b54e72d`)
+
+- **Released to `main`, 23 December 2026:** live multi-provider answer judge, hints-never-answers and turn persistence (`docs/judge-persistence-slice.md`, plus the prior release's records commit `dcfed8e`, 8 commits fast-forwarded `6ec418e..b54e72d`). Brandon typed `/wwc:job docs/judge-persistence-slice.md` to start the job, `/wwc:release` cleanly at the plate (07:34), and `"Go"` at the release stop (08:23). The push changed no migration, so it started no migrations run. On `https://quarktutor.org` the judge answers by the word rule and calls no model: Vercel holds no model key, and no device is paired.
+
+---
+
 ## 23 December 2026: A turn commit without a transaction, the failover reserve, turn timing, and the judge job's other builder's calls
 
 Builder's calls, made in the judge and turn persistence job on 23 December 2026 and said at its plate (`docs/reports/2026-12-23-judge-persistence.md`). Brandon typed `/wwc:job docs/judge-persistence-slice.md` to start the job and `/wwc:release` at the plate at 07:34, clean, with no failure named.
