@@ -297,7 +297,9 @@ try {
     return `${partition} — ${seen.join(", ")}`;
   });
 
-  await check("a throwaway visitor signs in (no email is sent)", async () => {
+  // Created through the admin API as already confirmed, which per Supabase's documentation sends
+  // no email; the address is made up and the user is deleted in cleanup.
+  await check("a throwaway visitor is created already confirmed, and signs in", async () => {
     const created = await db.auth.admin.createUser({ email: ids.email, password: smokePassword, email_confirm: true });
     must(!created.error, `creating the user — ${created.error?.message}`);
     userId = created.data.user?.id;
