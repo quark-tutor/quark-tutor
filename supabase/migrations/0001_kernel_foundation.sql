@@ -41,6 +41,10 @@ create table children (
   input          input_pref not null default 'either',
   interests      text[] not null default '{}',
   careful_about  text,
+  -- The guardian's Omakase appetite lever: how much of the day's learning the tutor brings.
+  -- 'appetizer' = Wonder Wall curiosity; 'focused' = Wonder Wall + chosen rigorous subjects;
+  -- 'full' = the full grade-level curriculum spine.
+  omakase_tier   text not null default 'appetizer' check (omakase_tier in ('appetizer', 'focused', 'full')),
   child_seed     bytea not null default gen_random_bytes(32),
   created_at     timestamptz not null default now()
 );
@@ -120,9 +124,11 @@ create table blackballs (
 -- 3. Fixed Cartridge Contract — Point 1: Canonical Skills & Cartridge Registry
 -- ===========================================================================
 
+-- Real topics rarely sit in one box, so a skill, a Cartridge and a unit each name every domain
+-- they belong to (`domains text[]`, GIN-indexed) instead of one rigid domain column.
 create table skills (
   key                       text primary key,
-  domain                    text not null,
+  domains                   text[] not null check (cardinality(domains) >= 1),
   title                     text not null,
   summary                   text,
   search_terms              text[] not null default '{}',
@@ -131,22 +137,30 @@ create table skills (
   recommended_cartridge_id  text,
   created_at                timestamptz not null default now()
 );
+create index on skills using gin (domains);
 
+-- `kind` separates Wonder Wall exploration from rigorous work:
+--   'exploration'                       sparks curiosity; no syllabus, so skills are optional.
+--   'practice' | 'course' | 'benchmark' teach or measure, so each must name at least one skill.
 create table cartridges (
   id            text primary key,
   version       text not null,
   title         text not null,
   summary       text not null,
   status        text not null default 'dev_only' check (status in ('dev_only', 'approved')),
+  kind          text not null default 'exploration' check (kind in ('exploration', 'practice', 'course', 'benchmark')),
+  domains       text[] not null default '{}',
   min_age       int not null default 6,
   max_age       int not null default 14,
-  skill_keys    text[] not null check (cardinality(skill_keys) >= 1),
+  skill_keys    text[] not null default '{}',
   capabilities  text[] not null default '{}',
   schemas       jsonb not null default '{}'::jsonb,
   bundle_hash   text,
   reviewed_at   timestamptz,
-  created_at    timestamptz not null default now()
+  created_at    timestamptz not null default now(),
+  constraint cartridges_rigorous_needs_skill check (kind = 'exploration' or cardinality(skill_keys) >= 1)
 );
+create index on cartridges using gin (domains);
 
 alter table skills
   add constraint skills_recommended_cartridge_fk
@@ -190,10 +204,15 @@ create table content_items (
   unique (source_slug, external_id)
 );
 
+-- A unit carries every domain and subject tag it spans (Pont du Gard: history, geography and
+-- structural engineering at once). `skill_keys` may be empty only under an 'exploration'
+-- Cartridge; the trigger below enforces that against the parent Cartridge's `kind`.
 create table curriculum_units (
   id                uuid primary key default gen_random_uuid(),
   cartridge_id      text not null references cartridges(id) on delete cascade,
-  skill_keys        text[] not null check (cardinality(skill_keys) >= 1),
+  skill_keys        text[] not null default '{}',
+  domains           text[] not null default '{}',
+  subject_tags      text[] not null default '{}',
   reading_band      reading_band not null,
   lens              text,
   values_points     int[] not null default '{}',
@@ -205,6 +224,29 @@ create table curriculum_units (
   created_at        timestamptz not null default now()
 );
 create index on curriculum_units (cartridge_id, reading_band) where approved;
+create index on curriculum_units using gin (domains);
+create index on curriculum_units using gin (subject_tags);
+
+-- A unit under a rigorous Cartridge ('practice', 'course', 'benchmark') must name at least one
+-- skill. Security definer so the parent Cartridge is always read, whatever row-level security
+-- shows the writer; a missing parent is left to the foreign key.
+create or replace function enforce_curriculum_unit_skill_keys() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare
+  parent_kind text;
+begin
+  select kind into parent_kind from cartridges where id = new.cartridge_id;
+  if parent_kind is not null and parent_kind <> 'exploration' and cardinality(new.skill_keys) < 1 then
+    raise exception 'enforce_curriculum_unit_skill_keys: a unit under the % Cartridge "%" must name at least one skill key',
+      parent_kind, new.cartridge_id
+      using errcode = 'check_violation';
+  end if;
+  return new;
+end $$;
+
+create trigger curriculum_units_skill_keys
+  before insert or update on curriculum_units
+  for each row execute function enforce_curriculum_unit_skill_keys();
 
 create table assignments (
   id              uuid primary key default gen_random_uuid(),
@@ -250,6 +292,8 @@ create table sessions (
   ended_reason  text check (ended_reason in ('child_left', 'done_today', 'rushing', 'parent', 'error'))
 );
 
+-- `mode`: 'explore' (Wonder Wall), 'teach' (demonstrate first), 'practice' (hints allowed),
+-- 'check' (unassisted, hints_used = 0), 'benchmark' (outside-yardstick exam, never hinted).
 create table learning_events (
   id              uuid not null default gen_random_uuid(),
   family_id       uuid not null references families(id) on delete cascade,
@@ -258,7 +302,7 @@ create table learning_events (
   cartridge_id    text not null references cartridges(id),
   assignment_id   uuid references assignments(id),
   skill_keys      text[] not null default '{}',
-  mode            text not null check (mode in ('teach', 'check', 'practice')),
+  mode            text not null check (mode in ('explore', 'teach', 'practice', 'check', 'benchmark')),
   outcome         text not null check (outcome in ('right', 'close', 'hint', 'miss', 'dont_know', 'handoff', 'info')),
   hints_used      int not null default 0 check (hints_used >= 0),
   duration_ms     int check (duration_ms >= 0),
@@ -273,10 +317,23 @@ create table learning_events (
   primary key (id, created_at)
 ) partition by range (created_at);
 
-create table learning_events_2026_12 partition of learning_events
-  for values from ('2026-12-01') to ('2027-01-01');
-create table learning_events_2027_01 partition of learning_events
-  for values from ('2027-01-01') to ('2027-02-01');
+-- Thirteen monthly partitions, learning_events_2026_12 through learning_events_2027_12.
+-- A later migration adds the months after December 2027; each new partition is a table of its
+-- own in `public`, so it must also `enable row level security` (section 10).
+do $$
+declare
+  month_start date := date '2026-12-01';
+begin
+  while month_start <= date '2027-12-01' loop
+    execute format(
+      'create table %I partition of learning_events for values from (%L) to (%L)',
+      'learning_events_' || to_char(month_start, 'YYYY_MM'),
+      month_start,
+      (month_start + interval '1 month')::date
+    );
+    month_start := (month_start + interval '1 month')::date;
+  end loop;
+end $$;
 
 create index on learning_events (child_id, created_at desc);
 create index on learning_events (cartridge_id, outcome);
@@ -285,11 +342,13 @@ create index on learning_events (cartridge_id, outcome);
 -- 8. Fixed Cartridge Contract — Point 6: Skill Mastery & Delayed Recall Queue
 -- ===========================================================================
 
+-- `place` is the delayed-recall mastery ladder: 'not_yet' → 'practicing' (with hints) →
+-- 'checked' (passed an unassisted check) → 'verified' (still known on spaced delayed recall).
 create table skill_states (
   child_id    uuid not null references children(id) on delete cascade,
   family_id   uuid not null references families(id) on delete cascade,
   skill_key   text not null references skills(key) on delete cascade,
-  place       text not null default 'not_yet' check (place in ('not_yet', 'working', 'done')),
+  place       text not null default 'not_yet' check (place in ('not_yet', 'practicing', 'checked', 'verified')),
   p_known     numeric not null default 0.1 check (p_known between 0 and 1),
   attempts    int not null default 0,
   updated_at  timestamptz not null default now(),
@@ -339,14 +398,17 @@ create table spend_ledger (
 create index on spend_ledger (created_at desc);
 
 -- ===========================================================================
--- 10. Row-Level Security (Strict Per-Family Isolation)
+-- 10. Row-Level Security on Every `public` Table
 -- ===========================================================================
+-- Every policy below is read-only (`for select`). No table has an insert, update or delete
+-- policy: all writes go through the server's secret key (`service_role`, which bypasses RLS).
 
 create or replace function current_family_id() returns uuid
 language sql stable security definer set search_path = public as $$
   select family_id from guardians where auth_user_id = auth.uid() limit 1
 $$;
 
+-- 10a. The 15 per-family tables: a signed-in guardian reads only their own family's rows.
 do $$
 declare t text;
 begin
@@ -362,4 +424,105 @@ begin
       execute format('create policy family_select on %I for select using (family_id = current_family_id())', t);
     end if;
   end loop;
+end $$;
+
+-- 10b. The 7 shared tables: the catalog shows only approved or reviewed rows, and the spend
+-- ledger shows a family only its own lines (a line with no family is the server's alone).
+alter table values_points    enable row level security;
+alter table values_packs     enable row level security;
+alter table skills           enable row level security;
+alter table cartridges       enable row level security;
+alter table content_items    enable row level security;
+alter table curriculum_units enable row level security;
+alter table spend_ledger     enable row level security;
+
+create policy catalog_select on values_points    for select using (true);
+create policy catalog_select on skills           for select using (true);
+create policy catalog_select on values_packs     for select using (reviewed = true);
+create policy catalog_select on cartridges       for select using (status = 'approved');
+create policy catalog_select on content_items    for select using (approved = true);
+create policy catalog_select on curriculum_units for select using (approved = true);
+create policy family_select  on spend_ledger     for select
+  using (family_id is not null and family_id = current_family_id());
+
+-- 10c. Each monthly partition of learning_events is a `public` table in its own right, and the
+-- parent's policy does not cover a partition that is queried directly. Enabling RLS on each with
+-- no policy closes that side door; reads through `learning_events` still use the parent's policy.
+do $$
+declare part text;
+begin
+  for part in
+    select c.relname
+    from pg_inherits i
+    join pg_class c on c.oid = i.inhrelid
+    where i.inhparent = 'public.learning_events'::regclass
+  loop
+    execute format('alter table %I enable row level security', part);
+  end loop;
+end $$;
+
+-- ===========================================================================
+-- 11. Data API Grants (Which Roles May Reach a Table At All)
+-- ===========================================================================
+-- Supabase projects created after 30 May 2026 expose no `public` table through the Data API until
+-- it is granted, so nothing is reachable without this section. Grants decide whether a role may
+-- touch a table; row-level security (section 10) then decides which rows.
+--   anon           nothing. A bare publishable key reaches no table.
+--   authenticated  a signed-in guardian: read only, and only the rows RLS shows them.
+--   service_role   the server (secret key): everything.
+-- The revoke comes first so the result is the same whether or not a project has
+-- "Automatically expose new tables" switched on. A table added by a later migration grants its
+-- own access; the 13 partitions are granted to no one and are reached only through their parent.
+
+grant usage on schema public to anon, authenticated, service_role;
+
+revoke all on all tables in schema public from anon, authenticated, service_role;
+
+grant select on
+  families, guardians, children, devices, values_profiles, values_settings,
+  blackballs, family_cartridges, assignments, cartridge_states, sessions,
+  learning_events, skill_states, review_queue, audit_log,
+  values_points, values_packs, skills, cartridges, content_items, curriculum_units, spend_ledger
+to authenticated;
+
+grant select, insert, update, delete on
+  families, guardians, children, devices, values_profiles, values_settings,
+  blackballs, family_cartridges, assignments, cartridge_states, sessions,
+  learning_events, skill_states, review_queue, audit_log,
+  values_points, values_packs, skills, cartridges, content_items, curriculum_units, spend_ledger
+to service_role;
+
+-- Policies call current_family_id() as the signed-in guardian. The trigger function is fired by
+-- the table, never called by a client.
+revoke execute on function current_family_id() from public, anon;
+grant  execute on function current_family_id() to authenticated, service_role;
+revoke execute on function enforce_curriculum_unit_skill_keys() from public, anon, authenticated;
+
+-- ===========================================================================
+-- 12. Self-Check: Refuse to Finish With an Unprotected Table
+-- ===========================================================================
+-- Fails the migration if any `public` table lacks row-level security, if `anon` holds any table
+-- privilege, or if `authenticated` holds anything beyond select.
+do $$
+declare problem text;
+begin
+  select string_agg(c.relname, ', ' order by c.relname) into problem
+  from pg_class c
+  join pg_namespace n on n.oid = c.relnamespace
+  where n.nspname = 'public' and c.relkind in ('r', 'p') and not c.relrowsecurity;
+  if problem is not null then
+    raise exception 'Row-level security is not enabled on: %', problem;
+  end if;
+
+  select string_agg(c.relname, ', ' order by c.relname) into problem
+  from pg_class c
+  join pg_namespace n on n.oid = c.relnamespace
+  where n.nspname = 'public' and c.relkind in ('r', 'p')
+    and (
+      has_table_privilege('anon', c.oid, 'select, insert, update, delete, truncate, references, trigger')
+      or has_table_privilege('authenticated', c.oid, 'insert, update, delete, truncate, references, trigger')
+    );
+  if problem is not null then
+    raise exception 'A client role holds a table privilege it must not, on: %', problem;
+  end if;
 end $$;
