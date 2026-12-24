@@ -9,7 +9,7 @@ const SCOPE = "https://www.googleapis.com/auth/cloud-platform";
 export const TUTOR_VOICE = "en-US-Chirp3-HD-Sulafat";
 export const CHIRP_STT_MODEL = "chirp_3";
 export const WALL_AUDIO_DIR = join(process.cwd(), "public", "wall-audio");
-const CACHE_DIR = join(process.cwd(), ".speech-cache");
+export const CACHE_DIR = join(process.cwd(), ".speech-cache");
 
 let cachedAuth: GoogleAuth | undefined;
 
@@ -85,6 +85,7 @@ export interface PhraseMp3Result {
   cacheHit: boolean;
   hash: string;
   replacements: { word: string; ipa: string }[];
+  billedChars: number; // characters sent to Google, 0 for a clip already on disk
 }
 
 export function readCachedPhraseMp3(
@@ -99,7 +100,7 @@ export function readCachedPhraseMp3(
     return null;
   }
   const { replacements } = toSsmlWithHawaiianIpa(text);
-  return { mp3: new Uint8Array(readFileSync(filePath)), cacheHit: true, hash, replacements };
+  return { mp3: new Uint8Array(readFileSync(filePath)), cacheHit: true, hash, replacements, billedChars: 0 };
 }
 
 export async function synthesizePhraseMp3(
@@ -132,7 +133,9 @@ export async function synthesizePhraseMp3(
   } catch {
     // Ignore disk-cache write failures on read-only serverless filesystems.
   }
-  return { mp3: bytes, cacheHit: false, hash, replacements };
+  // Google bills every character it is sent, SSML tags included.
+  const sent = "ssml" in input ? input.ssml : input.text;
+  return { mp3: bytes, cacheHit: false, hash, replacements, billedChars: [...(sent ?? "")].length };
 }
 
 // Baseline v1 STT comparison: Google Chirp 3.

@@ -4,13 +4,15 @@
 // - Voluntary "Go Deeper" steps through variable-length `layers[]` and logs `{ layer_reached, chose_deeper }` telemetry.
 // - Related-unit links let curious learners branch into a closely related Commons unit.
 // - Same-origin public-domain artwork/photography loads strictly via `mediaOrigin` injected into CSP `img-src`.
+// - A paired screen's unit comes from the Commons (`curriculum_units`) in `kernel:boot`'s `assignment`; with no
+//   assignment (the public preview) a tile shows the showcase unit built into it. Boat takes its goods from `settings`.
 // - Each of the answer judge's five verdicts (right, close, hint, not_yet, not_a_guess) has its own line written here
 //   in advance, in effort words only. Nothing a model writes is ever shown, and a reply to a clue uses up no clue.
 
 import { normalizeMediaOrigin } from "../kernel/bridge/protocol";
 
 export type CartridgeMedia = {
-  src: string; // Must be a relative `/wall-media/...` asset path resolved against Kernel's `mediaOrigin`
+  src: string; // A relative `/wall-media/...` path resolved against Kernel's `mediaOrigin`, or an inline `data:image/svg+xml` diagram
   alt: string;
   caption: string;
   source: string;
@@ -22,6 +24,7 @@ export type InquiryLayer = {
   phrases: string[];
   question: string;
   accepted: string[];
+  rubric?: string; // What counts as right, for the live judge. The $0 word rule reads `accepted` alone.
   hints: string[];
   handoff: string;
 };
@@ -29,18 +32,57 @@ export type InquiryLayer = {
 export type InquiryUnit = {
   unitId: string;
   subjectKey: string;
+  tagline?: string; // The line under the tile's word on a paired screen's wall
   skillKeys: string[];
   layers: InquiryLayer[];
+  // A shorter Layer 1 opening, shown in place of its `phrases` when the Kernel lowers the doorstep
+  // of a tile the child has been skipping. The question stays the same.
+  doorstepPhrases?: string[];
   media?: CartridgeMedia;
   audioMotif?: "fifth" | "round";
   vocabNotes?: { word: string; note: string }[];
   relatedUnit?: {
     unitId: string;
     label: string;
+    // What the branch is about, so a family's blackballs reach it too. A Commons branch without
+    // these is taken out before a child sees the unit (kernel/planner/governance.ts).
+    subjectKey?: string;
+    subjectTags?: string[];
+    domains?: string[];
     media?: CartridgeMedia;
     layers: InquiryLayer[];
   };
 };
+
+// Why a payload cannot be taught as an Inquiry unit, or null when it can. The server asks this of a
+// unit from the Commons before it is booted, and the seed before it is saved. Media must be one of
+// the site's own images or an inline SVG diagram: a Cartridge can load nothing else.
+export function inquiryUnitProblem(payload: unknown): string | null {
+  const unit = payload as Partial<InquiryUnit> | null | undefined;
+  const text = (value: unknown) => typeof value === "string" && value.trim().length > 0;
+  const texts = (value: unknown, least = 1) => Array.isArray(value) && value.length >= least && value.every(text);
+  if (typeof unit !== "object" || unit === null || Array.isArray(unit)) return "the payload is not an object";
+  if (!text(unit.unitId)) return "unitId is missing";
+  if (!text(unit.subjectKey)) return "subjectKey is missing";
+  if (!texts(unit.skillKeys, 0)) return "skillKeys must be a list of keys";
+  if (unit.doorstepPhrases !== undefined && !texts(unit.doorstepPhrases)) return "doorstepPhrases must be a list of sentences";
+  if (unit.vocabNotes !== undefined && !(Array.isArray(unit.vocabNotes) && unit.vocabNotes.every((v) => v && text(v.word) && text(v.note)))) {
+    return "vocabNotes must each have a word and a note";
+  }
+  for (const [where, part] of [["", unit], ["relatedUnit ", unit.relatedUnit]] as const) {
+    if (part === undefined) continue;
+    if (!Array.isArray(part.layers) || part.layers.length === 0) return `${where}layers are missing`;
+    for (const [i, layer] of part.layers.entries()) {
+      const whole = layer && text(layer.title) && texts(layer.phrases) && text(layer.question) && texts(layer.accepted) && texts(layer.hints) && text(layer.handoff);
+      if (!whole || (layer.rubric !== undefined && !text(layer.rubric))) return `${where}layer ${i + 1} is not complete`;
+    }
+    const src = part.media?.src;
+    if (part.media !== undefined && !(typeof src === "string" && (/^\/wall-media\/[a-z0-9-]+\.(webp|jpg|jpeg|png)$/.test(src) || src.startsWith("data:image/svg+xml")))) {
+      return `${where}media is not one of the site's images or an inline diagram`;
+    }
+  }
+  return null;
+}
 
 export type WallCartridgeSpec = {
   id: "look" | "wonder" | "listen" | "world" | "story" | "boat";
@@ -62,6 +104,39 @@ export const BOAT_GOODS = [
   { id: "timber", name: "Cedar Timber", price: 3, maxCrates: 6 },
   { id: "rope", name: "Woven Rope", price: 4, maxCrates: 5 },
 ] as const;
+
+// Every good Boat can stock, by id. A family's settings choose from these by id and set a price, so
+// a trade prompt is always made of words Boat already knows (kernel/speech/allowlist.ts).
+export const BOAT_SHELF: Readonly<Record<string, string>> = {
+  timber: "Cedar Timber",
+  rope: "Woven Rope",
+  jars: "Clay Jars",
+  salt: "Sea Salt",
+};
+export const BOAT_LIMITS = { min: 2, max: 12, goods: 4, defaultCrates: 6 } as const;
+export type BoatGood = { id: string; name: string; price: number; maxCrates: number };
+
+// The goods a boot's settings ask for, or the default 3s and 4s. An entry Boat cannot stock is left
+// out. The Cartridge reads its settings by the same rules (readGoods in BOAT_SRCDOC).
+export function boatGoodsFrom(settings: unknown): BoatGood[] {
+  const asked = (settings as { goods?: unknown } | null | undefined)?.goods;
+  const whole = (value: unknown): value is number =>
+    Number.isInteger(value) && (value as number) >= BOAT_LIMITS.min && (value as number) <= BOAT_LIMITS.max;
+  const goods: BoatGood[] = [];
+  for (const item of Array.isArray(asked) ? (asked as Array<Partial<BoatGood> | null>) : []) {
+    const id = item?.id;
+    if (typeof id !== "string" || !Object.hasOwn(BOAT_SHELF, id) || !whole(item?.price)) continue;
+    if (goods.length >= BOAT_LIMITS.goods || goods.some((good) => good.id === id)) continue;
+    goods.push({ id, name: BOAT_SHELF[id], price: item.price, maxCrates: whole(item.maxCrates) ? item.maxCrates : BOAT_LIMITS.defaultCrates });
+  }
+  return goods.length > 0 ? goods : BOAT_GOODS.map((good) => ({ ...good }));
+}
+
+// "Harbor Market (3s & 4s)"
+export function boatTagline(settings: unknown): string {
+  const tables = [...new Set(boatGoodsFrom(settings).map((good) => good.price))].sort((a, b) => a - b);
+  return `Harbor Market (${tables.map((table) => `${table}s`).join(" & ")})`;
+}
 
 export function formatBoatTradePrompt(goodName: string, crates: number, price: number): string {
   return `Buy ${crates} crates of ${goodName} at $${price} each. Tell the trader what you owe.`;
@@ -248,7 +323,8 @@ function buildInquirySrcDoc(word: string, cartridgeId: string, unit: InquiryUnit
     <div id="deeper-choices" class="choice-row" style="display:none;"></div>
   </div>
   <script>
-    const UNIT = ${unitJson};
+    // The showcase unit, shown when the Kernel assigns none.
+    const BUILT_IN = ${unitJson};
     const CARTRIDGE_ID = ${JSON.stringify(cartridgeId)};
     const WORD_LABEL = ${JSON.stringify(word)};
 
@@ -259,13 +335,9 @@ function buildInquirySrcDoc(word: string, cartridgeId: string, unit: InquiryUnit
     let renderedAudioKey = "";
     let mediaZoomed = false;
     let lastReportedHeight = 0;
-    let state = {
-      inRelated: false,
-      layerIndex: 0,
-      hintsShown: 0,
-      layerCleared: false,
-      branchedCount: 0
-    };
+    let unit = BUILT_IN;
+    let doorstepLowered = false;
+    let state = freshState();
     let openedAt = Date.now();
     let pendingGuess = "";
     let pendingMode = "talk";
@@ -273,12 +345,50 @@ function buildInquirySrcDoc(word: string, cartridgeId: string, unit: InquiryUnit
     let pendingElapsed = 0;
     let synthCtx = null;
 
+    function freshState() {
+      return { unitId: unit.unitId, inRelated: false, layerIndex: 0, hintsShown: 0, layerCleared: false, branchedCount: 0 };
+    }
+
+    // An assigned unit, or null when the assignment does not carry one this card can teach.
+    function readUnit(assigned) {
+      const text = (v) => typeof v === "string" && v.length > 0;
+      const texts = (v) => Array.isArray(v) && v.every((item) => typeof item === "string");
+      const teachable = (layers) => Array.isArray(layers) && layers.length > 0 && layers.every((l) =>
+        l && text(l.title) && texts(l.phrases) && l.phrases.length > 0 && text(l.question) && texts(l.accepted) && texts(l.hints) && text(l.handoff));
+      if (!assigned || typeof assigned !== "object" || !text(assigned.unitId) || !teachable(assigned.layers)) return null;
+      return {
+        ...assigned,
+        skillKeys: texts(assigned.skillKeys) ? assigned.skillKeys : [],
+        relatedUnit: assigned.relatedUnit && teachable(assigned.relatedUnit.layers) ? assigned.relatedUnit : undefined
+      };
+    }
+
+    // Pick up a saved card where the child left it. A save from another unit starts afresh; a save
+    // from before cards carried a unitId belongs to the built-in one.
+    function resume(saved) {
+      if (!saved || typeof saved.layerIndex !== "number") return freshState();
+      const savedUnitId = typeof saved.unitId === "string" ? saved.unitId : BUILT_IN.unitId;
+      if (savedUnitId !== unit.unitId || (saved.inRelated && !unit.relatedUnit)) return freshState();
+      const next = { ...freshState(), ...saved, unitId: unit.unitId };
+      const layers = next.inRelated ? unit.relatedUnit.layers : unit.layers;
+      if (!layers[next.layerIndex]) return freshState();
+      next.hintsShown = Math.min(Math.max(0, Number(next.hintsShown) || 0), layers[next.layerIndex].hints.length);
+      return next;
+    }
+
     function activeLayers() {
-      return state.inRelated && UNIT.relatedUnit ? UNIT.relatedUnit.layers : UNIT.layers;
+      return state.inRelated && unit.relatedUnit ? unit.relatedUnit.layers : unit.layers;
     }
 
     function activeMedia() {
-      return state.inRelated && UNIT.relatedUnit ? UNIT.relatedUnit.media : UNIT.media;
+      return state.inRelated && unit.relatedUnit ? unit.relatedUnit.media : unit.media;
+    }
+
+    // The sentences on the card: Layer 1's shorter opening when the doorstep is lowered, if it has one.
+    function activePhrases() {
+      const short = unit.doorstepPhrases;
+      const lowered = doorstepLowered && !state.inRelated && state.layerIndex === 0 && Array.isArray(short) && short.length > 0;
+      return lowered ? short : activeLayers()[state.layerIndex].phrases;
     }
 
     function playWebAudioMotif(kind) {
@@ -332,8 +442,8 @@ function buildInquirySrcDoc(word: string, cartridgeId: string, unit: InquiryUnit
         {
           id: "card.read",
           label: WORD_LABEL + " (Layer " + (state.layerIndex + 1) + ")",
-          text: L.phrases.join(" ") + " " + L.question,
-          phrases: [...L.phrases, L.question]
+          text: activePhrases().join(" ") + " " + L.question,
+          phrases: [...activePhrases(), L.question]
         }
       ];
       for (let i = 0; i < state.hintsShown; i++) {
@@ -367,8 +477,10 @@ function buildInquirySrcDoc(word: string, cartridgeId: string, unit: InquiryUnit
     function renderMediaIfChanged() {
       const vSlot = document.getElementById("visual-slot");
       const media = activeMedia();
-      const canLoad = Boolean(media && mediaOrigin && typeof media.src === "string" && media.src.startsWith("/wall-media/"));
-      const nextKey = canLoad ? mediaOrigin + media.src : "";
+      const src = media && typeof media.src === "string" ? media.src : "";
+      const isDiagram = src.startsWith("data:image/svg+xml");
+      const canLoad = isDiagram || Boolean(mediaOrigin && src.startsWith("/wall-media/"));
+      const nextKey = !canLoad ? "" : isDiagram ? src : mediaOrigin + src;
       if (nextKey === renderedMediaKey) return;
       renderedMediaKey = nextKey;
       mediaZoomed = false;
@@ -418,8 +530,9 @@ function buildInquirySrcDoc(word: string, cartridgeId: string, unit: InquiryUnit
 
     function renderAudioIfChanged() {
       const aSlot = document.getElementById("audio-slot");
-      const showClash = !state.inRelated && UNIT.audioMotif === "round" && state.layerIndex >= 1;
-      const nextKey = !state.inRelated && UNIT.audioMotif ? UNIT.audioMotif + (showClash ? ":clash" : "") : "";
+      const motif = !state.inRelated && (unit.audioMotif === "fifth" || unit.audioMotif === "round") ? unit.audioMotif : "";
+      const showClash = motif === "round" && state.layerIndex >= 1;
+      const nextKey = motif ? motif + (showClash ? ":clash" : "") : "";
       if (nextKey === renderedAudioKey) return;
       renderedAudioKey = nextKey;
       aSlot.innerHTML = "";
@@ -432,8 +545,8 @@ function buildInquirySrcDoc(word: string, cartridgeId: string, unit: InquiryUnit
       btn.className = "action-btn secondary";
       btn.type = "button";
       btn.id = "play-motif-btn";
-      btn.textContent = UNIT.audioMotif === "fifth" ? "Play Four-Note Motif" : "Play Two-Voice Round";
-      btn.onclick = () => playWebAudioMotif(UNIT.audioMotif);
+      btn.textContent = motif === "fifth" ? "Play Four-Note Motif" : "Play Two-Voice Round";
+      btn.onclick = () => playWebAudioMotif(motif);
       bar.appendChild(btn);
 
       if (showClash) {
@@ -458,21 +571,22 @@ function buildInquirySrcDoc(word: string, cartridgeId: string, unit: InquiryUnit
       renderAudioIfChanged();
 
       const bodyEl = document.getElementById("body-text");
-      bodyEl.textContent = L.phrases.join(" ");
+      bodyEl.textContent = activePhrases().join(" ");
 
       const vocabEl = document.getElementById("vocab-slot");
-      if (!state.inRelated && UNIT.vocabNotes && UNIT.vocabNotes.length > 0) {
-        vocabEl.innerHTML = '<div class="vocab-bar">' +
-          UNIT.vocabNotes.map((v, i) => '<button type="button" class="vocab-chip" data-idx="' + i + '">' + v.word + '</button>').join("") +
-          "</div>";
-        vocabEl.querySelectorAll(".vocab-chip").forEach((btn) => {
-          btn.onclick = () => {
-            const item = UNIT.vocabNotes[Number(btn.getAttribute("data-idx"))];
-            showStatus(item.word + ": " + item.note);
-          };
+      vocabEl.innerHTML = "";
+      if (!state.inRelated && Array.isArray(unit.vocabNotes) && unit.vocabNotes.length > 0) {
+        const bar = document.createElement("div");
+        bar.className = "vocab-bar";
+        unit.vocabNotes.forEach((item) => {
+          const chip = document.createElement("button");
+          chip.type = "button";
+          chip.className = "vocab-chip";
+          chip.textContent = item.word;
+          chip.onclick = () => showStatus(item.word + ": " + item.note);
+          bar.appendChild(chip);
         });
-      } else {
-        vocabEl.innerHTML = "";
+        vocabEl.appendChild(bar);
       }
 
       const qEl = document.getElementById("question-text");
@@ -499,11 +613,11 @@ function buildInquirySrcDoc(word: string, cartridgeId: string, unit: InquiryUnit
           nextBtn.textContent = "Go deeper";
           nextBtn.onclick = () => chooseDeeper(false);
           deeperEl.appendChild(nextBtn);
-        } else if (!state.inRelated && UNIT.relatedUnit) {
+        } else if (!state.inRelated && unit.relatedUnit) {
           const relBtn = document.createElement("button");
           relBtn.type = "button";
           relBtn.className = "action-btn";
-          relBtn.textContent = "More like this: " + UNIT.relatedUnit.label;
+          relBtn.textContent = "More like this: " + unit.relatedUnit.label;
           relBtn.onclick = () => chooseDeeper(true);
           deeperEl.appendChild(relBtn);
         }
@@ -526,8 +640,8 @@ function buildInquirySrcDoc(word: string, cartridgeId: string, unit: InquiryUnit
 
     function chooseDeeper(branchToRelated) {
       const layers = activeLayers();
-      if (branchToRelated && UNIT.relatedUnit) {
-        state = { inRelated: true, layerIndex: 0, hintsShown: 0, layerCleared: false, branchedCount: state.branchedCount + 1 };
+      if (branchToRelated && unit.relatedUnit) {
+        state = { unitId: unit.unitId, inRelated: true, layerIndex: 0, hintsShown: 0, layerCleared: false, branchedCount: state.branchedCount + 1 };
       } else {
         state = { ...state, layerIndex: state.layerIndex + 1, hintsShown: 0, layerCleared: false };
       }
@@ -541,14 +655,14 @@ function buildInquirySrcDoc(word: string, cartridgeId: string, unit: InquiryUnit
           expectedRevision: revision,
           nextState: state,
           event: {
-            skillKeys: UNIT.skillKeys,
+            skillKeys: unit.skillKeys,
             mode: "explore",
             outcome: "info",
             hintsUsed: 0,
             durationMs: 0,
             inputMode: "tap",
             parentSummary: branchToRelated
-              ? "Chose related topic '" + UNIT.relatedUnit.label + "' in " + WORD_LABEL + "."
+              ? "Chose related topic '" + unit.relatedUnit.label + "' in " + WORD_LABEL + "."
               : "Chose Go Deeper to Layer " + (state.layerIndex + 1) + " in " + WORD_LABEL + ".",
             telemetry: {
               layer_reached: state.layerIndex + 1,
@@ -612,9 +726,10 @@ function buildInquirySrcDoc(word: string, cartridgeId: string, unit: InquiryUnit
         if (typeof msg.payload.mediaOrigin === "string") {
           mediaOrigin = msg.payload.mediaOrigin;
         }
-        if (msg.payload.state && typeof msg.payload.state.layerIndex === "number") {
-          state = { ...state, ...msg.payload.state };
-        }
+        unit = readUnit(msg.payload.assignment) || BUILT_IN;
+        doorstepLowered = unit !== BUILT_IN && msg.payload.assignment.lowerDoorstep === true;
+        state = resume(msg.payload.state);
+        hideStatus();
         openedAt = Date.now();
         syncToKernel(true);
       }
@@ -643,7 +758,8 @@ function buildInquirySrcDoc(word: string, cartridgeId: string, unit: InquiryUnit
             acceptedAnswers: L.accepted,
             childAnswer: pendingGuess,
             hintsShown: L.hints.slice(0, state.hintsShown),
-            cardText: L.phrases.join(" ")
+            cardText: activePhrases().join(" "),
+            ...(typeof L.rubric === "string" && L.rubric ? { rubric: L.rubric } : {})
           }
         }, "*");
       }
@@ -696,7 +812,7 @@ function buildInquirySrcDoc(word: string, cartridgeId: string, unit: InquiryUnit
             expectedRevision: revision,
             nextState: state,
             event: {
-              skillKeys: UNIT.skillKeys,
+              skillKeys: unit.skillKeys,
               mode: "explore",
               outcome,
               hintsUsed: state.hintsShown,
@@ -745,7 +861,7 @@ export const INQUIRY_UNITS: Record<"look" | "wonder" | "listen" | "world" | "sto
   look: {
     unitId: "look-school-of-athens",
     subjectKey: "art.linear-perspective",
-    skillKeys: ["art.perspective"],
+    skillKeys: ["art.visual.perspective"],
     media: {
       src: "/wall-media/look-school-of-athens.webp",
       alt: "Raphael's fresco The School of Athens showing classical thinkers gathered beneath tall vaulted stone arches converging between Plato and Aristotle",
@@ -782,6 +898,8 @@ export const INQUIRY_UNITS: Record<"look" | "wonder" | "listen" | "world" | "sto
           "two men",
           "two figures",
         ],
+        rubric:
+          "Right: the lines pull the eye to Plato and Aristotle, or make them the center of attention. Saying they are the most important people there, so you look at them first, counts. Only describing them ('two guys in robes') does not say why, so it is not_yet.",
         hints: [
           "Follow the lines of the stone ceiling arches inward and notice who stands directly where those lines meet.",
           "In a room crowded with fifty thinkers, how does aiming every building line at two figures guide where you look first?",
@@ -814,6 +932,8 @@ export const INQUIRY_UNITS: Record<"look" | "wonder" | "listen" | "world" | "sto
           "deep room",
           "deep hall",
         ],
+        rubric:
+          "Right: things farther away look smaller, or painting them smaller makes the flat wall look deep. Not right: the far arches were really built smaller.",
         hints: [
           "Compare the width of the giant front arch framing the painting with the smaller arch opening onto the blue sky behind Plato and Aristotle.",
           "When you walk farther away from a doorway in real life, does it appear larger or smaller in your view?",
@@ -859,6 +979,8 @@ export const INQUIRY_UNITS: Record<"look" | "wonder" | "listen" | "world" | "sto
             "scale",
             "overpower",
           ],
+          rubric:
+            "Right: the size contrast does it. Next to a tiny mountain the wave looks huge, or it seems to tower over even a mountain. Only saying that the wave is big, with no comparison, is close.",
           hints: [
             "Remember that Mount Fuji rises more than twelve thousand feet tall, yet looks smaller than the wave on the page.",
             "When an artist frames a giant mountain inside the curl of a foreground wave, what does that size contrast make you feel about the sea?",
@@ -905,6 +1027,8 @@ export const INQUIRY_UNITS: Record<"look" | "wonder" | "listen" | "world" | "sto
           "fit inside",
           "fit launch",
         ],
+        rubric:
+          "Right: so the mirror could fold up, or be packed small, to fit inside the rocket. Saying one big mirror was too wide for the rocket also counts. Not right: only that hexagons look nice or are strong.",
         hints: [
           "Compare the twenty-one-foot width of the golden mirror with the narrow nose cone of a space rocket.",
           "How did putting hinges between eighteen hexagons let a huge mirror fit safely inside a rocket launch?",
@@ -932,6 +1056,8 @@ export const INQUIRY_UNITS: Record<"look" | "wonder" | "listen" | "world" | "sto
           "ancient starlight",
           "catch light",
         ],
+        rubric:
+          "Right: gold reflects the faint infrared light better, or silver soaks up too much of it. Saying it catches the old, faint starlight better counts. Not right: gold is pretty, costly or strong.",
         hints: [
           "Remember what kind of stretched starlight this telescope was built to gather.",
           "Compare how ordinary silver and pure gold handle faint infrared light.",
@@ -944,7 +1070,7 @@ export const INQUIRY_UNITS: Record<"look" | "wonder" | "listen" | "world" | "sto
   listen: {
     unitId: "listen-musical-round",
     subjectKey: "music.canon-and-round",
-    skillKeys: ["music.form.round"],
+    skillKeys: ["music.harmony.canon"],
     audioMotif: "round",
     media: {
       src: "/wall-media/listen-bach-canon.webp",
@@ -977,6 +1103,8 @@ export const INQUIRY_UNITS: Record<"look" | "wonder" | "listen" | "world" | "sto
           "repeat",
           "chase",
         ],
+        rubric:
+          "Right: the same melody, starting later. Saying it is the same tune is enough. Not right: a new melody, or both.",
         hints: [
           "Tap Play Two-Voice Round again, hum the first four notes, and listen for those exact four notes entering a moment later.",
           "Are the two voices playing two different tunes, or copying the same tune at different times?",
@@ -1020,6 +1148,8 @@ export const INQUIRY_UNITS: Record<"look" | "wonder" | "listen" | "world" | "sto
           "not work together",
           "out of tune",
         ],
+        rubric:
+          "Right: the voices clash, sound bad or messy, or do not fit together. Any honest word for an unpleasant sound counts. Not right: it sounds good, or only that it is hard to sing.",
         hints: [
           "Listen to the two buttons back to back: notice how smoothly the voices blend in Play Two-Voice Round, then listen closely right when the second voice enters in Play a Clashing Tune.",
           "Do the overlapping notes in the unplanned tune blend smoothly together, or do they clash and sound sour against each other?",
@@ -1032,7 +1162,7 @@ export const INQUIRY_UNITS: Record<"look" | "wonder" | "listen" | "world" | "sto
   world: {
     unitId: "world-pont-du-gard",
     subjectKey: "history.roman-aqueduct-engineering",
-    skillKeys: ["world.engineering-history"],
+    skillKeys: ["world.engineering.roman-arches"],
     media: {
       src: "/wall-media/world-pont-du-gard.webp",
       alt: "Three tiers of golden limestone arches of the ancient Roman Pont du Gard aqueduct spanning the Gardon River valley in southern France",
@@ -1068,6 +1198,8 @@ export const INQUIRY_UNITS: Record<"look" | "wonder" | "listen" | "world" | "sto
           "trapped valley",
           "stuck valley",
         ],
+        rubric:
+          "Right: water only runs downhill, so the channel had to stay high with a gentle slope; down in the valley the water could not climb back up. Not right: only that the bridge was strong, or was for people to cross.",
         hints: [
           "Remember that the Romans had no electric pumps—only gravity pulling water downhill.",
           "If the open water channel dipped all the way down to the river floor, how could the water climb back up the far hillside?",
@@ -1103,6 +1235,8 @@ export const INQUIRY_UNITS: Record<"look" | "wonder" | "listen" | "world" | "sto
           "stone hold",
           "block hold",
         ],
+        rubric:
+          "Right: the weight presses the wedge-shaped stones against each other, so they hold each other up. Naming the wedge shape, the squeeze, or gravity pushing them together counts. Not right: hidden glue, metal or luck.",
         hints: [
           "Look closely at the curved shape of each stone arch in the photograph.",
           "When heavy wedge-shaped blocks lean inward against one another, does the weight above pull them apart or press them tighter together?",
@@ -1115,7 +1249,7 @@ export const INQUIRY_UNITS: Record<"look" | "wonder" | "listen" | "world" | "sto
   story: {
     unitId: "story-aesop-crow-pitcher",
     subjectKey: "literature.aesop-crow-pitcher",
-    skillKeys: ["literature.fable.meaning"],
+    skillKeys: ["story.fables.aesop"],
     media: {
       src: "/wall-media/story-crow-pitcher.webp",
       alt: "Milo Winter's 1919 watercolor illustration of a black crow standing on a stone and dropping a pebble into a tall clay pitcher",
@@ -1154,6 +1288,8 @@ export const INQUIRY_UNITS: Record<"look" | "wonder" | "listen" | "world" | "sto
           "displacement",
           "displace",
         ],
+        rubric:
+          "Right: dropping pebbles in so the water rose, or thinking of a clever or patient way instead of pushing. Not right: he pushed harder, broke it, or got help.",
         hints: [
           "Pushing harder did not move the jug at all—what did the Crow change instead of pushing?",
           "What happened to the water level each time a pebble sank to the bottom?",
@@ -1189,6 +1325,8 @@ export const INQUIRY_UNITS: Record<"look" | "wonder" | "listen" | "world" | "sto
           "still low",
           "not rise enough",
         ],
+        rubric:
+          "Right: two pebbles lift the water only a little, so it would still be too low to reach. Saying it takes many small steps counts. Not right: the idea was wrong, or the pebbles were too heavy.",
         hints: [
           "How much did a single small stone move the water level?",
           "What made the water finally reach his beak—one giant stone, or patience across many small ones?",
@@ -1201,6 +1339,8 @@ export const INQUIRY_UNITS: Record<"look" | "wonder" | "listen" | "world" | "sto
 };
 
 const BOAT_GOODS_JSON = JSON.stringify(BOAT_GOODS);
+const BOAT_SHELF_JSON = JSON.stringify(BOAT_SHELF);
+const BOAT_LIMITS_JSON = JSON.stringify(BOAT_LIMITS);
 
 const BOAT_SRCDOC = `<!DOCTYPE html>
 <html lang="en">
@@ -1226,14 +1366,60 @@ const BOAT_SRCDOC = `<!DOCTYPE html>
     <div id="feedback" class="clue" style="display:none;"></div>
   </div>
   <script>
-    const GOODS = ${BOAT_GOODS_JSON};
+    // The goods on the unpaired preview, and for a child whose settings name none.
+    const DEFAULT_GOODS = ${BOAT_GOODS_JSON};
+    const SHELF = ${BOAT_SHELF_JSON};
+    const LIMITS = ${BOAT_LIMITS_JSON};
+    const SKILL_BY_PRICE = { 3: "math.times-3-4", 4: "math.times-3-4", 5: "math.times-5-6", 6: "math.times-5-6" };
+    let goods = DEFAULT_GOODS;
+    let assignedSkillKeys = null;
     let revision = 0;
     let booted = false;
     let lastReportedHeight = 0;
     let state = { money: 24, selectedGood: "rope", crates: 4, countStep: 0, tradesDone: 0 };
     let openedAt = Date.now();
 
-    function currentGood() { return GOODS.find((g) => g.id === state.selectedGood) || GOODS[0]; }
+    function currentGood() { return goods.find((g) => g.id === state.selectedGood) || goods[0]; }
+    // Every crate sells for a dollar more than the dearest good costs, so an honest trade always gains.
+    function sellPrice() { return Math.max(...goods.map((g) => g.price)) + 1; }
+    // Enough money for the biggest trade on the dock.
+    function startMoney() { return Math.max(24, ...goods.map((g) => g.price * g.maxCrates)); }
+    function skillKeys() {
+      if (assignedSkillKeys) return assignedSkillKeys;
+      const key = SKILL_BY_PRICE[currentGood().price];
+      return key ? [key] : [];
+    }
+
+    // The same rules as boatGoodsFrom() in cartridges/wall-cartridges.ts: a good is chosen by id from
+    // the shelf, its price and crates are whole numbers from 2 to 12, and anything else is left out.
+    function readGoods(asked) {
+      const whole = (v) => Number.isInteger(v) && v >= LIMITS.min && v <= LIMITS.max;
+      const read = [];
+      for (const item of Array.isArray(asked) ? asked : []) {
+        const id = item && item.id;
+        if (typeof id !== "string" || !Object.hasOwn(SHELF, id) || !whole(item.price)) continue;
+        if (read.length >= LIMITS.goods || read.some((g) => g.id === id)) continue;
+        read.push({ id, name: SHELF[id], price: item.price, maxCrates: whole(item.maxCrates) ? item.maxCrates : LIMITS.defaultCrates });
+      }
+      return read;
+    }
+
+    // What this child trades: the day's assignment if it names goods, else the family's settings.
+    function configure(assignment, settings) {
+      const fromAssignment = readGoods(assignment && assignment.goods);
+      const source = fromAssignment.length > 0 ? assignment : settings;
+      const read = fromAssignment.length > 0 ? fromAssignment : readGoods(settings && settings.goods);
+      goods = read.length > 0 ? read : DEFAULT_GOODS;
+      const keys = read.length > 0 && source ? source.skillKeys : null;
+      assignedSkillKeys = Array.isArray(keys) && keys.length > 0 && keys.every((k) => typeof k === "string" && k) ? keys : null;
+    }
+
+    // Keep the child's money and trades; put anything the goods no longer allow back in range.
+    function settle() {
+      if (!goods.some((g) => g.id === state.selectedGood)) state = { ...state, selectedGood: goods[goods.length - 1].id, crates: 4, countStep: 0 };
+      state.crates = Math.min(Math.max(2, state.crates), currentGood().maxCrates);
+      state.money = Math.max(state.money, startMoney());
+    }
     function reportHeight() {
       const card = document.querySelector(".card");
       if (!card) return;
@@ -1256,9 +1442,11 @@ const BOAT_SRCDOC = `<!DOCTYPE html>
     }
     function render() {
       document.getElementById("headline").textContent = "Your Trading Boat Has $" + state.money;
+      document.getElementById("rumor-line").textContent =
+        "Harbor rumor: " + goods[goods.length - 1].name + " sells for $" + sellPrice() + " a crate at the next port tomorrow.";
       const grid = document.getElementById("goods-grid");
       grid.innerHTML = "";
-      GOODS.forEach((g) => {
+      goods.forEach((g) => {
         const btn = document.createElement("button");
         btn.type = "button";
         btn.className = "good-btn" + (g.id === state.selectedGood ? " selected" : "");
@@ -1295,12 +1483,29 @@ const BOAT_SRCDOC = `<!DOCTYPE html>
       }, "*");
     }
     function parseSpokenNumber(raw) {
-      const map = { zero:0, one:1, two:2, three:3, four:4, five:5, six:6, seven:7, eight:8, nine:9, ten:10, twelve:12, fifteen:15, sixteen:16, eighteen:18, twenty:20, "twenty four":24 };
-      const cleaned = raw.toLowerCase().replace(/[$,.]/g, "").trim();
+      const cleaned = raw.toLowerCase().replace(/[$,.]/g, "").replace(/-/g, " ").trim();
       const digits = cleaned.match(/\\d+/);
       if (digits) return Number(digits[0]);
-      for (const [w, v] of Object.entries(map)) if (cleaned.includes(w)) return v;
-      return NaN;
+      // The first number said in words, up to 999: "sixteen", "thirty six", "one hundred and eight".
+      const small = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve",
+        "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"];
+      const tens = ["twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"];
+      let total = null;
+      for (const word of cleaned.split(/\\s+/)) {
+        const ones = small.indexOf(word);
+        const ten = tens.indexOf(word);
+        const afterHundred = total !== null && total >= 100 && total % 100 === 0;
+        if (total === null && ones >= 0) total = ones;
+        else if (total === null && ten >= 0) total = (ten + 2) * 10;
+        else if (total === null) continue;
+        else if (word === "hundred" && total > 0 && total < 10) total *= 100;
+        else if (word === "and" && afterHundred) continue;
+        else if (afterHundred && ones > 0) total += ones;
+        else if (afterHundred && ten >= 0) total += (ten + 2) * 10;
+        else if (total >= 20 && total % 10 === 0 && ones > 0 && ones < 10) total += ones;
+        else break;
+      }
+      return total === null ? NaN : total;
     }
     function showFeedback(t) { const el = document.getElementById("feedback"); el.style.display = "block"; el.textContent = t; requestAnimationFrame(reportHeight); }
     window.addEventListener("message", (ev) => {
@@ -1310,7 +1515,9 @@ const BOAT_SRCDOC = `<!DOCTYPE html>
         booted = true;
         lastReportedHeight = 0;
         revision = msg.payload.revision || 0;
+        configure(msg.payload.assignment, msg.payload.settings);
         if (msg.payload.state && typeof msg.payload.state.money === "number") state = { ...state, ...msg.payload.state };
+        settle();
         openedAt = Date.now();
         sync(true);
       }
@@ -1329,7 +1536,7 @@ const BOAT_SRCDOC = `<!DOCTYPE html>
         let errorKind = "none";
         if (given === expected) {
           outcome = "right";
-          state = { ...state, money: state.money >= expected ? state.money - expected + state.crates * 5 : state.money, tradesDone: state.tradesDone + 1, countStep: 0 };
+          state = { ...state, money: state.money >= expected ? state.money - expected + state.crates * sellPrice() : state.money, tradesDone: state.tradesDone + 1, countStep: 0 };
           summary = "Boat: bought " + state.crates + " crates of " + g.name + " at $" + g.price + " ($" + expected + ").";
           showFeedback("Right: " + state.crates + " lots of $" + g.price + " is $" + expected + "!");
         } else if (given === state.crates + g.price) {
@@ -1350,7 +1557,7 @@ const BOAT_SRCDOC = `<!DOCTYPE html>
             expectedRevision: revision,
             nextState: state,
             event: {
-              skillKeys: ["math.times-3-4"],
+              skillKeys: skillKeys(),
               mode: "practice",
               outcome,
               hintsUsed: state.countStep,
@@ -1430,6 +1637,43 @@ export const WALL_CARTRIDGES: WallCartridgeSpec[] = [
   },
 ];
 
+// Every line of one Inquiry unit that "Read it to me" can speak, exactly as the card sends it: each
+// layer's passage with its question, each clue, and Layer 1's shorter doorstep opening if it has one.
+export function collectUnitSpeakableLines(cartridgeId: WallCartridgeSpec["id"], word: string, unit: InquiryUnit): WallSpeakableLine[] {
+  const lines: WallSpeakableLine[] = [];
+  if (unit.doorstepPhrases && unit.doorstepPhrases.length > 0) {
+    lines.push({
+      cartridgeId,
+      lineId: "card.read",
+      label: `${word} Layer 1 (doorstep)`,
+      text: `${unit.doorstepPhrases.join(" ")} ${unit.layers[0].question}`,
+    });
+  }
+  const layerGroups: { prefix: string; layers: InquiryLayer[] }[] = [
+    { prefix: word, layers: unit.layers },
+    ...(unit.relatedUnit ? [{ prefix: `${word} (${unit.relatedUnit.label})`, layers: unit.relatedUnit.layers }] : []),
+  ];
+  for (const group of layerGroups) {
+    group.layers.forEach((layer, layerIdx) => {
+      lines.push({
+        cartridgeId,
+        lineId: "card.read",
+        label: `${group.prefix} Layer ${layerIdx + 1}`,
+        text: `${layer.phrases.join(" ")} ${layer.question}`,
+      });
+      layer.hints.forEach((hint, hintIdx) => {
+        lines.push({
+          cartridgeId,
+          lineId: `card.hint.${hintIdx}`,
+          label: `${group.prefix} Layer ${layerIdx + 1} Clue ${hintIdx + 1}`,
+          text: hint,
+        });
+      });
+    });
+  }
+  return lines;
+}
+
 // Single source of truth for every speakable Read-Along line across all 6 showcase tiles.
 // Shared by `kernel/speech/allowlist.ts`, `scripts/build-wall-audio.mts`, and automated tests.
 export function collectWallSpeakableLines(): WallSpeakableLine[] {
@@ -1444,30 +1688,7 @@ export function collectWallSpeakableLines(): WallSpeakableLine[] {
   };
 
   for (const c of WALL_CARTRIDGES) {
-    if (c.unit) {
-      const layerGroups: { prefix: string; layers: InquiryLayer[] }[] = [
-        { prefix: c.word, layers: c.unit.layers },
-        ...(c.unit.relatedUnit ? [{ prefix: `${c.word} (${c.unit.relatedUnit.label})`, layers: c.unit.relatedUnit.layers }] : []),
-      ];
-      for (const group of layerGroups) {
-        group.layers.forEach((layer, layerIdx) => {
-          pushUnique({
-            cartridgeId: c.id,
-            lineId: "card.read",
-            label: `${group.prefix} Layer ${layerIdx + 1}`,
-            text: `${layer.phrases.join(" ")} ${layer.question}`,
-          });
-          layer.hints.forEach((hint, hintIdx) => {
-            pushUnique({
-              cartridgeId: c.id,
-              lineId: `card.hint.${hintIdx}`,
-              label: `${group.prefix} Layer ${layerIdx + 1} Clue ${hintIdx + 1}`,
-              text: hint,
-            });
-          });
-        });
-      }
-    }
+    if (c.unit) collectUnitSpeakableLines(c.id, c.word, c.unit).forEach(pushUnique);
   }
 
   for (const good of BOAT_GOODS) {

@@ -1,7 +1,8 @@
 import vm from "node:vm";
 import { describe, expect, it } from "vitest";
 import { isCartridgeMessage, turnCommitProblem, type CartridgeToKernelMessage, type JudgeVerdict } from "@/kernel/bridge/protocol";
-import { INQUIRY_UNITS, WALL_CARTRIDGES, type WallCartridgeSpec } from "./wall-cartridges";
+import { CATALOG_UNITS } from "./wall-catalog";
+import { BOAT_SHELF, boatGoodsFrom, boatTagline, INQUIRY_UNITS, WALL_CARTRIDGES, type WallCartridgeSpec } from "./wall-cartridges";
 
 // Runs a Cartridge's own embedded script, as the browser would, against a small stand-in page,
 // and plays the Kernel's side of the wire: boot, an answer, a verdict, an acknowledgement.
@@ -9,7 +10,7 @@ import { INQUIRY_UNITS, WALL_CARTRIDGES, type WallCartridgeSpec } from "./wall-c
 type Posted = CartridgeToKernelMessage;
 type Judge = Extract<Posted, { type: "cartridge:judge" }>["payload"];
 type Commit = Extract<Posted, { type: "cartridge:commitTurn" }>["payload"];
-type InquiryState = { inRelated: boolean; layerIndex: number; hintsShown: number; layerCleared: boolean; branchedCount: number };
+type InquiryState = { unitId?: string; inRelated: boolean; layerIndex: number; hintsShown: number; layerCleared: boolean; branchedCount: number };
 
 type FakeElement = {
   id: string;
@@ -110,9 +111,13 @@ function mount(id: WallCartridgeSpec["id"]) {
     choices: () => element("deeper-choices").children,
     inputEnabled: () => [...of("cartridge:ready"), ...of("cartridge:updateLines")].at(-1)!.inputConfig.enabled,
     lineIds: () => [...of("cartridge:ready"), ...of("cartridge:updateLines")].at(-1)!.readableLines.map((line) => line.id),
-    boot(state: Partial<InquiryState> = {}, at = 0) {
+    // What the child sees: an element's own text.
+    text: (key: string) => element(key).textContent,
+    children: (key: string) => element(key).children,
+    lines: () => [...of("cartridge:ready"), ...of("cartridge:updateLines")].at(-1)!.readableLines,
+    boot(state: Record<string, unknown> = {}, at = 0, given: { assignment?: unknown; settings?: unknown } = {}) {
       revision = at;
-      send({ type: "kernel:boot", payload: { revision: at, state, mediaOrigin: "https://quarktutor.org" } });
+      send({ type: "kernel:boot", payload: { revision: at, state, mediaOrigin: "https://quarktutor.org", assignment: null, settings: {}, ...given } });
     },
     answer(text: string) {
       send({ type: "kernel:childInput", payload: { text, inputMode: "type" } });
@@ -154,6 +159,7 @@ describe("Inquiry Cartridges — what a child sees for each of the judge's five 
       childAnswer: "so it folds up",
       hintsShown: [],
       cardText: WONDER.phrases.join(" "),
+      rubric: WONDER.rubric,
     });
 
     // With one clue showing, that clue goes along.
@@ -372,5 +378,153 @@ describe("Inquiry Cartridges — what a child sees for each of the judge's five 
       expect(c.srcDoc, c.id).not.toContain('mode: "teach"');
       expect(c.srcDoc, c.id).toContain(c.id === "boat" ? 'mode: "practice"' : 'mode: "explore"');
     }
+  });
+});
+
+describe("a unit assigned from the Commons", () => {
+  const unit = CATALOG_UNITS.find((u) => u.payload.unitId === "wonder-two-hulls")!.payload;
+  const assignment = { ...unit, assignmentId: "a-1", lowerDoorstep: false };
+  const shown = (tile: ReturnType<typeof mount>) => tile.lines()[0].text;
+  const card = (phrases: string[], question: string) => `${phrases.join(" ")} ${question}`;
+
+  it("teaches the assigned unit in place of the built-in one: its words, its judge, its skills", () => {
+    const wonder = mount("wonder");
+    wonder.boot({}, 0, { assignment });
+    const layer = unit.layers[0];
+    expect(shown(wonder)).toBe(card(layer.phrases, layer.question));
+    expect(wonder.lines()[0].phrases).toEqual([...layer.phrases, layer.question]);
+
+    wonder.answer("it makes it wider");
+    expect(wonder.judges()[0]).toMatchObject({ prompt: layer.question, acceptedAnswers: layer.accepted, rubric: layer.rubric, cardText: layer.phrases.join(" ") });
+    const commit = wonder.verdict("right");
+    expect(commit?.event.skillKeys).toEqual(["science.engineering.stability"]);
+    expect(state(commit)).toMatchObject({ unitId: "wonder-two-hulls", layerIndex: 0, layerCleared: true });
+  });
+
+  it("teaches every unit in the catalog", () => {
+    for (const entry of CATALOG_UNITS) {
+      const tile = mount(entry.cartridgeId);
+      tile.boot({}, 0, { assignment: { ...entry.payload, assignmentId: "a", lowerDoorstep: false } });
+      for (const [i, layer] of entry.payload.layers.entries()) {
+        expect(shown(tile), `${entry.payload.unitId} layer ${i + 1}`).toBe(card(layer.phrases, layer.question));
+        tile.guess("an answer", "right");
+        if (i < entry.payload.layers.length - 1) tile.choices()[0].onclick?.();
+      }
+    }
+  });
+
+  it("picks up the same unit where it was left, and starts a new unit afresh", () => {
+    const left = { unitId: "wonder-two-hulls", inRelated: false, layerIndex: 1, hintsShown: 1, layerCleared: false, branchedCount: 0 };
+    const same = mount("wonder");
+    same.boot(left, 4, { assignment });
+    expect(shown(same)).toBe(card(unit.layers[1].phrases, unit.layers[1].question));
+    expect(same.clues()).toEqual([`Clue 1: ${unit.layers[1].hints[0]}`]);
+
+    const other = CATALOG_UNITS.find((u) => u.payload.unitId === "wonder-jwst-gold-mirror")!.payload;
+    const next = mount("wonder");
+    next.boot(left, 4, { assignment: { ...other, assignmentId: "a-2", lowerDoorstep: false } });
+    expect(shown(next)).toBe(card(other.layers[0].phrases, other.layers[0].question));
+    expect(next.clues()).toEqual([]);
+    expect(next.guess("it folds", "right")?.expectedRevision).toBe(4); // the save carries on from its revision
+  });
+
+  it("starts afresh rather than break on a save that no longer fits the unit", () => {
+    for (const saved of [{ layerIndex: 9 }, { layerIndex: -1 }, { layerIndex: 0, inRelated: true }, { layerIndex: 0.5 }, { layerIndex: "1" }]) {
+      const tile = mount("wonder");
+      tile.boot({ unitId: "wonder-two-hulls", hintsShown: 0, layerCleared: false, ...saved }, 2, { assignment });
+      expect(shown(tile), JSON.stringify(saved)).toBe(card(unit.layers[0].phrases, unit.layers[0].question));
+    }
+  });
+
+  it("opens a tile the child has been skipping with its shorter first passage, and says nothing about it", () => {
+    const lowered = mount("wonder");
+    lowered.boot({}, 0, { assignment: { ...assignment, lowerDoorstep: true } });
+    expect(shown(lowered)).toBe(card(unit.doorstepPhrases!, unit.layers[0].question));
+    expect(lowered.status()).toBeNull();
+    lowered.answer("it balances");
+    expect(lowered.judges()[0].cardText).toBe(unit.doorstepPhrases!.join(" "));
+    lowered.verdict("right");
+    lowered.choices()[0].onclick?.();
+    expect(shown(lowered)).toBe(card(unit.layers[1].phrases, unit.layers[1].question));
+
+    // A unit with no shorter opening starts at Layer 1 as usual.
+    const plain = mount("wonder");
+    plain.boot({}, 0, { assignment: { ...assignment, doorstepPhrases: undefined, lowerDoorstep: true } });
+    expect(shown(plain)).toBe(card(unit.layers[0].phrases, unit.layers[0].question));
+  });
+
+  it("shows the built-in card, as before, with no assignment or one it cannot teach", () => {
+    const builtIn = card(WONDER.phrases, WONDER.question);
+    for (const given of [null, undefined, {}, { unitId: "x" }, { unitId: "x", layers: [] }, { ...assignment, layers: [{ title: "no question" }] }, "text"]) {
+      const tile = mount("wonder");
+      tile.boot({}, 0, { assignment: given });
+      expect(shown(tile), JSON.stringify(given)).toBe(builtIn);
+    }
+  });
+
+  it("writes a unit's words as text, never as HTML", () => {
+    const tile = mount("listen");
+    const nasty = '<img src=x onerror="alert(1)">';
+    const base = CATALOG_UNITS.find((u) => u.payload.unitId === "listen-four-notes")!.payload;
+    tile.boot({}, 0, { assignment: { ...base, assignmentId: "a", lowerDoorstep: false, vocabNotes: [{ word: nasty, note: "n" }] } });
+    const bars = tile.children("vocab-slot");
+    const chips = bars.flatMap((bar) => bar.children);
+    expect(chips.map((chip) => chip.textContent)).toContain(nasty);
+    expect([...bars, ...chips].every((made) => made.innerHTML === "")).toBe(true);
+  });
+});
+
+describe("Boat's goods come from the family's settings", () => {
+  const FIVES_AND_SIXES = { goods: [{ id: "jars", price: 5, maxCrates: 9 }, { id: "salt", price: 6, maxCrates: 9 }], skillKeys: ["math.times-5-6"] };
+
+  it("trades the 5s and 6s when asked, and the arithmetic, the skill and the money follow", () => {
+    const boat = mount("boat");
+    boat.boot({}, 0, { settings: FIVES_AND_SIXES });
+    expect(boat.lines()[0].text).toBe("Buy 4 crates of Sea Salt at $6 each. Tell the trader what you owe.");
+    boat.answer("twenty four");
+    const commit = boat.commits()[0];
+    expect(commit.event).toMatchObject({ mode: "practice", outcome: "right", skillKeys: ["math.times-5-6"], telemetry: { price: 6 } });
+    const after = commit.nextState as { money: number };
+    expect(after.money).toBe(54 - 24 + 4 * 7); // enough to start with for nine crates at $6, then sold at a dollar over
+    expect(turnCommitProblem(commit)).toBeNull();
+  });
+
+  it("follows an assignment's goods before the settings, and keeps the 3s and 4s when neither names any", () => {
+    const assigned = mount("boat");
+    assigned.boot({}, 0, { settings: FIVES_AND_SIXES, assignment: { assignmentId: "a", lowerDoorstep: false, goods: [{ id: "timber", price: 7 }] } });
+    expect(assigned.lines()[0].text).toBe("Buy 4 crates of Cedar Timber at $7 each. Tell the trader what you owe.");
+
+    for (const settings of [{}, { goods: [] }, { goods: "x" }, { goods: [{ id: "gold", price: 5 }, { id: "rope", price: 500 }, null] }]) {
+      const usual = mount("boat");
+      usual.boot({}, 0, { settings, assignment: { assignmentId: "a", lowerDoorstep: false } });
+      expect(usual.lines()[0].text, JSON.stringify(settings)).toBe("Buy 4 crates of Woven Rope at $4 each. Tell the trader what you owe.");
+    }
+  });
+
+  it("keeps the child's money when the goods change, and puts the trade back in range", () => {
+    const boat = mount("boat");
+    boat.boot({ money: 80, selectedGood: "rope", crates: 5, countStep: 2, tradesDone: 3 }, 3, { settings: FIVES_AND_SIXES });
+    expect(boat.lines()[0].text).toContain("4 crates of Sea Salt at $6");
+    boat.answer("24");
+    expect((boat.commits()[0].nextState as { money: number }).money).toBe(80 - 24 + 28);
+  });
+
+  it("reads a total said in words", () => {
+    for (const [said, crates, right] of [["thirty six", 6, true], ["thirty-six dollars", 6, true], ["one hundred", 6, false], ["fifty four", 9, true], ["it is forty two", 7, true]] as const) {
+      const boat = mount("boat");
+      boat.boot({ money: 100, selectedGood: "salt", crates, countStep: 0, tradesDone: 0 }, 1, { settings: FIVES_AND_SIXES });
+      boat.answer(said);
+      expect(boat.commits()[0].event.outcome, said).toBe(right ? "right" : "miss");
+    }
+  });
+
+  it("stocks the same goods on the server as in the Cartridge, and names the tables on the tile", () => {
+    expect(boatGoodsFrom(FIVES_AND_SIXES)).toEqual([
+      { id: "jars", name: BOAT_SHELF.jars, price: 5, maxCrates: 9 },
+      { id: "salt", name: BOAT_SHELF.salt, price: 6, maxCrates: 9 },
+    ]);
+    expect(boatGoodsFrom({ goods: [{ id: "toString", price: 5 }, { id: "salt", price: 13 }, { id: "salt", price: 1 }, { id: "salt", price: 2.5 }] }).map((g) => g.id)).toEqual(["timber", "rope"]);
+    expect(boatTagline(FIVES_AND_SIXES)).toBe("Harbor Market (5s & 6s)");
+    expect(boatTagline({})).toBe(WALL_CARTRIDGES.find((c) => c.id === "boat")!.tagline);
   });
 });

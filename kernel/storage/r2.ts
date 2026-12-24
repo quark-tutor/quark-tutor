@@ -23,13 +23,19 @@ export interface R2Config {
   secretAccessKey: string;
 }
 
+const R2_NAMES = ["R2_ACCOUNT_ID", "R2_BUCKET", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY"] as const;
+
+// Whether this host has a bucket to speak to. The public site has none.
+export function hasR2Env(env: Env = process.env): boolean {
+  return R2_NAMES.every((name) => Boolean(env[name]?.trim()));
+}
+
 export function r2ConfigFromEnv(env: Env = process.env): R2Config {
-  const names = ["R2_ACCOUNT_ID", "R2_BUCKET", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY"] as const;
-  const missing = names.filter((name) => !env[name]?.trim());
+  const missing = R2_NAMES.filter((name) => !env[name]?.trim());
   if (missing.length > 0) {
     throw new Error(`${missing.join(" and ")} ${missing.length > 1 ? "are" : "is"} not set (see .env.example).`);
   }
-  const value = (name: (typeof names)[number]) => (env[name] ?? "").trim();
+  const value = (name: (typeof R2_NAMES)[number]) => (env[name] ?? "").trim();
   return {
     accountId: value("R2_ACCOUNT_ID"),
     bucket: value("R2_BUCKET"),

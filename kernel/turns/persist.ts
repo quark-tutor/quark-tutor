@@ -1,6 +1,9 @@
 import "server-only";
 import { createHash, createHmac } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { inquiryUnitProblem } from "../../cartridges/wall-cartridges";
+import { withoutBlackballedBranch, type RefusalCode } from "../planner/governance";
+import { planToday, WONDER_WALL_IDS } from "../planner/wall-loader";
 import {
   assertPrivacySafeBoot,
   isPlainObject,
@@ -18,6 +21,9 @@ import {
   type SkillSlice,
   type TurnCommit,
 } from "../bridge/protocol";
+import { describeDbError, localDate, PersistError } from "./shared";
+
+export { localDate, PersistError };
 
 // The server side of the Kernel's persistence contract (docs/02-kernel-cartridge-contract.md),
 // spoken to Postgres with the secret key. Nothing here is reachable without a paired device: a
@@ -26,8 +32,9 @@ import {
 //
 //   authenticateDevice()  a device token (Authorization: Bearer, or the quark_device cookie) to
 //                         the device's child and family, or null.
-//   bootSession()         starts or resumes the day's session and builds a Cartridge's boot
-//                         payload: its saved state, the child's skills, and per-Cartridge seeds.
+//   bootSession()         refuses a Cartridge the family's lineup or a blackball rules out; then
+//                         starts or resumes the day's session and builds the boot payload: today's
+//                         assigned unit, the saved state, the child's skills, per-Cartridge seeds.
 //   commitTurn()          saves one turn: the Cartridge's state behind a revision check, a row in
 //                         learning_events, the skill ladder, the review queue, and the session's
 //                         calm end when the child is rushing.
@@ -42,21 +49,10 @@ import {
 export const DEVICE_COOKIE = "quark_device";
 
 type Db = SupabaseClient;
-type DbError = { code?: string; message?: string } | null;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_ID_CHARS = 200;
 const DAY_MS = 86_400_000;
-
-const describe = (error: DbError) => `${error?.code ?? "no code"}: ${error?.message ?? "no message"}`;
-
-// A database call that failed for a reason the caller cannot fix by changing the request.
-export class PersistError extends Error {
-  constructor(what: string, error: DbError) {
-    super(`${what} (${describe(error)})`);
-    this.name = "PersistError";
-  }
-}
 
 export type Result<T> = { status: number; body: T };
 
@@ -149,17 +145,6 @@ export async function authenticateDevice(headers: Headers, db: Db): Promise<Devi
 // Deterministic for one child (or family) in one Cartridge, and different in every other Cartridge.
 export function deriveCartridgeSeed(secretSeed: Buffer, cartridgeId: string): string {
   return createHmac("sha256", secretSeed).update(cartridgeId, "utf8").digest("hex");
-}
-
-// YYYY-MM-DD as the family's own clock reads it.
-export function localDate(at: Date, timezone: string): string {
-  const format = (zone: string) =>
-    new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" }).format(at);
-  try {
-    return format(timezone);
-  } catch {
-    return format("UTC");
-  }
 }
 
 // Whole years old, from a birth month. This coarse number is all a Cartridge is told.
@@ -289,7 +274,21 @@ export async function endSession(device: DeviceContext, raw: unknown, db: Db, no
 
 export type BootBody =
   | { paired: true; sessionId: string; boot: KernelBootPayload }
-  | { paired: true; error: "unknown_cartridge" | "bad_request"; message: string };
+  | { paired: true; error: RefusalCode | "bad_request"; message: string };
+
+// Why a Cartridge will not open, with the HTTP status that says so. The codes are for the Kernel
+// shell; a child's screen shows none of them.
+const REFUSALS: Record<RefusalCode, { status: number; message: string }> = {
+  unknown_cartridge: { status: 404, message: "No such Cartridge is registered." },
+  cartridge_not_approved: { status: 403, message: "This Cartridge is not approved." },
+  cartridge_disabled: { status: 403, message: "This Cartridge is turned off for this child." },
+  blackballed: { status: 403, message: "A guardian has ruled this out." },
+  no_unit_today: { status: 404, message: "There is no unit for this Cartridge today." },
+};
+const refuseBoot = (code: RefusalCode): Result<BootBody> => ({
+  status: REFUSALS[code].status,
+  body: { paired: true, error: code, message: REFUSALS[code].message },
+});
 
 const DEFAULT_SKILL: SkillSlice = { place: "not_yet", pKnown: 0.1 };
 
@@ -297,12 +296,33 @@ export async function bootSession(device: DeviceContext, cartridgeId: unknown, d
   if (typeof cartridgeId !== "string" || !cartridgeId || cartridgeId.length > MAX_ID_CHARS) {
     return { status: 400, body: { paired: true, error: "bad_request", message: "cartridgeId is required." } };
   }
-  const cartridge = await db.from("cartridges").select("id, skill_keys").eq("id", cartridgeId).maybeSingle();
+  // The same plan the wall is drawn from, so nothing opens here that is not allowed there.
+  const plan = await planToday(device, db, now, WONDER_WALL_IDS.includes(cartridgeId) ? WONDER_WALL_IDS : [cartridgeId]);
+  const tile = plan.tiles.find((planned) => planned.cartridgeId === cartridgeId);
+  if (!tile) return refuseBoot(plan.refusals.get(cartridgeId) ?? "unknown_cartridge");
+
+  const [cartridge, unit] = await Promise.all([
+    db.from("cartridges").select("id, skill_keys").eq("id", cartridgeId).maybeSingle(),
+    tile.unitId
+      ? db.from("curriculum_units").select("payload").eq("id", tile.unitId).eq("approved", true).maybeSingle()
+      : Promise.resolve({ data: null, error: null }),
+  ]);
   if (cartridge.error) throw new PersistError("Reading the Cartridge failed", cartridge.error);
-  if (!cartridge.data) {
-    return { status: 404, body: { paired: true, error: "unknown_cartridge", message: `No Cartridge "${cartridgeId}" is registered.` } };
+  if (unit.error) throw new PersistError("Reading the unit failed", unit.error);
+  const skillKeys = (cartridge.data?.skill_keys as string[] | null) ?? [];
+
+  let assignment: Record<string, unknown> = {};
+  if (tile.unitId) {
+    const payload = unit.data?.payload;
+    const problem = inquiryUnitProblem(payload);
+    if (problem) {
+      console.error(`bootSession: unit ${tile.unitId} cannot be shown: ${problem}`);
+      return refuseBoot("no_unit_today");
+    }
+    assignment = withoutBlackballedBranch(payload as Record<string, unknown>, plan.blackballs);
   }
-  const skillKeys = (cartridge.data.skill_keys as string[] | null) ?? [];
+  // Written last, so nothing in a unit's payload can stand in for them.
+  assignment = { ...assignment, assignmentId: tile.assignmentId, lowerDoorstep: tile.lowerDoorstep };
 
   const sessionId = await startOrResumeSession(device, db, now);
 
@@ -347,7 +367,7 @@ export async function bootSession(device: DeviceContext, cartridgeId: unknown, d
     skills,
     state: isPlainObject(saved.data?.state) ? saved.data.state : {},
     revision: Number(saved.data?.revision ?? 0),
-    assignment: null,
+    assignment,
   };
   assertPrivacySafeBoot(boot);
   return { status: 200, body: { paired: true, sessionId, boot } };
@@ -469,12 +489,12 @@ async function recordMastery(
 //   2. The Cartridge's state is saved with a compare-and-swap on `revision`: of two commits that
 //      expect the same revision, exactly one wins and the other gets 409.
 //   3. The turn's row is added to learning_events. If that fails, step 2 is put back.
-//   4. The skill ladder, the review queue and the session's end follow. Each is read from the saved
-//      turn, so a failure there is logged and does not fail the child's turn.
+//   4. The skill ladder, the review queue, the assignment's status and the session's end follow.
+//      Each is read from the saved turn, so a failure there is logged and does not fail the turn.
 export async function commitTurn(device: DeviceContext, raw: unknown, db: Db, now: Date = new Date()): Promise<Result<CommitBody>> {
   // --- 1. check ---
   if (!isPlainObject(raw)) return refuse(400, "bad_request", "The request body must be a JSON object.");
-  const { sessionId, cartridgeId, expectedRevision } = raw;
+  const { sessionId, cartridgeId, expectedRevision, assignmentId } = raw;
   if (typeof sessionId !== "string" || !UUID.test(sessionId)) return refuse(400, "bad_request", "sessionId is required.");
   if (typeof cartridgeId !== "string" || !cartridgeId || cartridgeId.length > MAX_ID_CHARS) {
     return refuse(400, "bad_request", "cartridgeId is required.");
@@ -487,14 +507,19 @@ export async function commitTurn(device: DeviceContext, raw: unknown, db: Db, no
   if (problem) return refuse(400, "bad_request", problem);
   const event = commit.event;
 
-  const [session, cartridge, current] = await Promise.all([
+  const [session, cartridge, current, assignment] = await Promise.all([
     db.from("sessions").select("id, started_at, ended_at").eq("id", sessionId).eq("child_id", device.childId).maybeSingle(),
     db.from("cartridges").select("id").eq("id", cartridgeId).maybeSingle(),
     db.from("cartridge_states").select("state, revision").eq("child_id", device.childId).eq("cartridge_id", cartridgeId).maybeSingle(),
+    // The assignment the Kernel shell was booted with, if it is this child's and this Cartridge's.
+    typeof assignmentId === "string" && UUID.test(assignmentId)
+      ? db.from("assignments").select("id, status").eq("id", assignmentId).eq("child_id", device.childId).eq("cartridge_id", cartridgeId).maybeSingle()
+      : Promise.resolve({ data: null, error: null }),
   ]);
   if (session.error) throw new PersistError("Reading the session failed", session.error);
   if (cartridge.error) throw new PersistError("Reading the Cartridge failed", cartridge.error);
   if (current.error) throw new PersistError("Reading the saved state failed", current.error);
+  if (assignment.error) throw new PersistError("Reading the assignment failed", assignment.error);
 
   const savedRevision = Number(current.data?.revision ?? 0);
   if (!cartridge.data) return refuse(404, "unknown_cartridge", `No Cartridge "${cartridgeId}" is registered.`, savedRevision);
@@ -546,6 +571,7 @@ export async function commitTurn(device: DeviceContext, raw: unknown, db: Db, no
     child_id: device.childId,
     session_id: sessionId,
     cartridge_id: cartridgeId,
+    assignment_id: assignment.data?.id ?? null,
     skill_keys: event.skillKeys,
     mode: event.mode,
     outcome: event.outcome,
@@ -569,7 +595,7 @@ export async function commitTurn(device: DeviceContext, raw: unknown, db: Db, no
           .eq("revision", revision)
       : await db.from("cartridge_states").delete().eq("child_id", device.childId).eq("cartridge_id", cartridgeId).eq("revision", revision);
     throw new PersistError(
-      `Saving the turn failed${undone.error ? `, and the state could not be put back (${describe(undone.error)})` : "; the state was put back"}`,
+      `Saving the turn failed${undone.error ? `, and the state could not be put back (${describeDbError(undone.error)})` : "; the state was put back"}`,
       logged.error,
     );
   }
@@ -580,13 +606,19 @@ export async function commitTurn(device: DeviceContext, raw: unknown, db: Db, no
   } catch (error) {
     console.error("commitTurn: the turn is saved, but the skill ladder was not updated:", error instanceof Error ? error.message : error);
   }
+  // A question answered, or every clue used and the question handed to a person, finishes the day's
+  // assignment: the unit is not scheduled again. Going deeper stays open for as long as the child likes.
+  if (assignment.data?.status === "live" && (event.outcome === "right" || event.outcome === "handoff")) {
+    const done = await db.from("assignments").update({ status: "done" }).eq("id", assignment.data.id as string).eq("status", "live");
+    if (done.error) console.error("commitTurn: the turn is saved, but the assignment was not marked done:", describeDbError(done.error));
+  }
   if (sessionAction === "end_session") {
     const ended = await db
       .from("sessions")
       .update({ ended_at: now.toISOString(), ended_reason: "rushing" })
       .eq("id", sessionId)
       .is("ended_at", null);
-    if (ended.error) console.error("commitTurn: the turn is saved, but the session was not closed:", describe(ended.error));
+    if (ended.error) console.error("commitTurn: the turn is saved, but the session was not closed:", describeDbError(ended.error));
   }
 
   return { status: 200, body: { ok: true, revision, sessionAction } };

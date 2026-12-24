@@ -1,13 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isSpeakableText } from "@/kernel/speech/allowlist";
+import { findClip, makeClip, type ClipSource } from "@/kernel/speech/clip-cache";
+import { commonsSentences } from "@/kernel/speech/commons-allowlist";
 import { checkLiveCloudSpeechGuard } from "@/kernel/speech/cost-guard";
-import { hasGoogleCredentials, readCachedPhraseMp3, synthesizePhraseMp3 } from "@/kernel/speech/google-cloud";
+import { hasGoogleCredentials } from "@/kernel/speech/google-cloud";
+import { askerOf, type Asker } from "@/kernel/turns/request";
 
 function buildMp3Response(
   req: NextRequest,
   mp3: Uint8Array,
   cacheState: "HIT" | "MISS",
   ipaCount: number,
+  source?: ClipSource,
 ): NextResponse {
   const total = mp3.byteLength;
   const baseHeaders: Record<string, string> = {
@@ -16,6 +20,7 @@ function buildMp3Response(
     "Cache-Control": "private, max-age=3600",
     "X-Speech-Cache": cacheState,
     "X-Hawaiian-Ipa-Count": String(ipaCount),
+    ...(source ? { "X-Speech-Cache-Source": source } : {}),
   };
 
   const rangeHeader = req.headers.get("range");
@@ -74,22 +79,46 @@ function buildMp3Response(
   });
 }
 
+// GET /api/speech/say?text=<sentences>&ipa=<1|0> — one read-aloud clip as audio/mpeg, whole (200) or
+// a byte range (206), which iPad Safari needs.
+//
+//   404  the text is not on the showcase allowlist nor part of an approved Commons unit
+//   503  the clip is in no cache tier, and this request may not have one synthesized (paid cloud
+//        speech is paused in production, except for a paired device), or the allowlist is unreachable
+//   502  Google could not make the clip
+//
+// `X-Speech-Cache` says HIT or MISS; `X-Speech-Cache-Source` says which tier a HIT came from.
 export async function GET(req: NextRequest) {
   const phrase = (req.nextUrl.searchParams.get("text") ?? req.nextUrl.searchParams.get("phrase") ?? "").trim();
   const useHawaiianIpa = req.nextUrl.searchParams.get("ipa") !== "0";
 
+  // The showcase list first: it is built in, so the public preview never asks a database.
   if (!phrase || !isSpeakableText(phrase)) {
-    return NextResponse.json({ error: "Text is not on the approved Cartridge allowlist." }, { status: 404 });
+    let commons: ReadonlySet<string>;
+    try {
+      commons = phrase ? await commonsSentences() : new Set();
+    } catch (error) {
+      console.error("say: the approved units could not be read:", error instanceof Error ? error.message : error);
+      return NextResponse.json({ error: "Read aloud is not available right now." }, { status: 503 });
+    }
+    if (!isSpeakableText(phrase, commons)) {
+      return NextResponse.json({ error: "Text is not on the approved Cartridge allowlist." }, { status: 404 });
+    }
   }
 
   // Always serve already-cached MP3s at $0 cost, even when live cloud synthesis is paused in production.
-  const cached = readCachedPhraseMp3(phrase, { useHawaiianIpa });
-  if (cached) {
-    return buildMp3Response(req, cached.mp3, "HIT", cached.replacements.length);
-  }
+  const found = await findClip(phrase, { useHawaiianIpa });
+  if (found) return buildMp3Response(req, found.mp3, "HIT", found.ipaCount, found.source);
 
+  // A new clip costs money. A paired device may have one made even where the public may not.
   const guard = checkLiveCloudSpeechGuard();
-  if (!guard.allowed) {
+  let asker: Asker = { db: null, device: null };
+  try {
+    asker = await askerOf(req);
+  } catch (error) {
+    console.error("say: the device could not be looked up:", error instanceof Error ? error.message : error);
+  }
+  if (!guard.allowed && !asker.device) {
     return NextResponse.json({ error: guard.reason, code: guard.code }, { status: 503 });
   }
 
@@ -101,8 +130,13 @@ export async function GET(req: NextRequest) {
   }
 
   try {
-    const { mp3, cacheHit, replacements } = await synthesizePhraseMp3(phrase, { useHawaiianIpa });
-    return buildMp3Response(req, mp3, cacheHit ? "HIT" : "MISS", replacements.length);
+    const made = await makeClip(phrase, {
+      useHawaiianIpa,
+      db: asker.db,
+      familyId: asker.device?.familyId,
+      deviceId: asker.device?.deviceId,
+    });
+    return buildMp3Response(req, made.mp3, "MISS", made.ipaCount);
   } catch (err) {
     const message = err instanceof Error ? err.message.split("\n")[0].replace(/"[^"]*"/g, '""') : "TTS failed";
     console.error(`say: synthesis failed (${message})`);

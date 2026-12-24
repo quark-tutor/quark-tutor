@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { injectMediaOriginCsp, WALL_CARTRIDGES } from "@/cartridges/wall-cartridges";
 import { composeDailyWall } from "@/kernel/planner/wall-composer";
+import type { WallTile } from "@/kernel/planner/wall-loader";
 import {
   applyTurnCommit,
   assertPrivacySafeBoot,
@@ -52,6 +53,56 @@ function isJudgeReply(data: unknown): data is JudgeReply {
     typeof d.fallbackUsed === "boolean" &&
     (d.source === "anthropic" || d.source === "gemini" || d.source === "word-rule")
   );
+}
+
+// Said on a paired screen when a tile, or the whole wall, cannot be had just now.
+const TILE_UNAVAILABLE_LINE = "This one isn't ready right now. Pick another tile.";
+const WALL_UNAVAILABLE_LINE = "The wall isn't ready right now. Try again in a little while.";
+const WALL_EMPTY_LINE = "There is nothing on the wall today.";
+
+// What the server says this screen's wall is:
+//   preview      not a paired device: the showcase tiles built into this page
+//   paired       today's wall for this device's child, composed by the server
+//   unavailable  a paired device whose wall cannot be reached. It never falls back to the showcase,
+//                which knows nothing of what this family's guardians allow.
+type Wall = { kind: "preview" } | { kind: "paired"; today: string; tiles: WallTile[] } | { kind: "unavailable" };
+
+// Remembers that this browser was paired, for when the server cannot be asked. No id, no name.
+const PAIRED_MARK = "quark_paired_screen";
+function markedPaired(set?: boolean): boolean {
+  try {
+    if (set === true) localStorage.setItem(PAIRED_MARK, "1");
+    if (set === false) localStorage.removeItem(PAIRED_MARK);
+    return localStorage.getItem(PAIRED_MARK) === "1";
+  } catch {
+    return false;
+  }
+}
+
+async function fetchWall(): Promise<Wall> {
+  try {
+    const res = await fetch("/api/kernel/wall", { cache: "no-store", signal: AbortSignal.timeout(10_000) });
+    const data = (await res.json()) as { paired?: boolean; today?: string; tiles?: WallTile[] };
+    if (data.paired === false) {
+      markedPaired(false);
+      return { kind: "preview" };
+    }
+    if (data.paired === true) {
+      markedPaired(true);
+      return res.ok && typeof data.today === "string" && Array.isArray(data.tiles)
+        ? { kind: "paired", today: data.today, tiles: data.tiles }
+        : { kind: "unavailable" };
+    }
+  } catch {
+    // no answer: settled below
+  }
+  return markedPaired() ? { kind: "unavailable" } : { kind: "preview" };
+}
+
+// Today on this device's own clock, as YYYY-MM-DD.
+function deviceToday(): string {
+  const now = new Date();
+  return [now.getFullYear(), String(now.getMonth() + 1).padStart(2, "0"), String(now.getDate()).padStart(2, "0")].join("-");
 }
 
 const JSON_HEADERS = { "Content-Type": "application/json" } as const;
@@ -147,11 +198,15 @@ export function KernelShell() {
 
   // Paired-device persistence. An unpaired screen (the public preview) keeps every turn in
   // `storesRef` and never calls /api/kernel/turn.
-  const [paired, setPaired] = useState<boolean>(false);
-  const pairedProbeRef = useRef<Promise<boolean> | null>(null);
+  // `wall` is null until the page is open, and on a screen that was paired before, until the
+  // server has answered: tiles the family may have turned off are never drawn meanwhile.
+  const [wall, setWall] = useState<Wall | null>(null);
+  const [todayIso, setTodayIso] = useState<string>("1970-01-01"); // the device's own date, set once the page is open
+  const wallProbeRef = useRef<Promise<Wall> | null>(null);
+  const assignmentIdsRef = useRef<Record<string, string>>({});
   const sessionIdRef = useRef<string | null>(null);
   const persistedRef = useRef<Record<string, boolean>>({});
-  const bootCacheRef = useRef<{ key: string; boot: Promise<KernelBootPayload>; sending: boolean } | null>(null);
+  const bootCacheRef = useRef<{ key: string; boot: Promise<KernelBootPayload | null>; sending: boolean } | null>(null);
   const commitChainRef = useRef<Promise<void>>(Promise.resolve());
   const activeIdRef = useRef<string | null>(null);
   const openSeqRef = useRef<number>(0);
@@ -187,14 +242,30 @@ export function KernelShell() {
   const holdTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const activeCartridge = WALL_CARTRIDGES.find((c) => c.id === activeId) ?? null;
-  const todayIso = "2026-12-05";
-  const dailyWall = composeDailyWall(
-    WALL_CARTRIDGES.map((c) => ({ cartridgeId: c.id, label: c.word, enabled: Boolean(enabledIds[c.id]) })),
-    todayIso,
-    new Map(),
-    {},
-  );
-  dailyWallIdsRef.current = dailyWall.map((tile) => tile.cartridgeId);
+  const paired = wall?.kind === "paired";
+  // The tiles on the wall. A paired screen shows exactly the server's list; the preview rotates the
+  // six showcase tiles by the device's date. The lab's lineup boxes can hide a tile in either.
+  const wallTiles: { cartridgeId: string; word: string; tagline: string; done: boolean }[] =
+    wall?.kind === "unavailable"
+      ? []
+      : wall?.kind === "paired"
+        ? wall.tiles
+            .filter((tile) => enabledIds[tile.cartridgeId] !== false && WALL_CARTRIDGES.some((c) => c.id === tile.cartridgeId))
+            .map((tile) => ({ ...tile, done: tile.status === "done" }))
+        : composeDailyWall(
+            WALL_CARTRIDGES.map((c) => ({ cartridgeId: c.id, label: c.word, enabled: Boolean(enabledIds[c.id]) })),
+            todayIso,
+            new Map(),
+            {},
+          ).map((tile) => ({
+            cartridgeId: tile.cartridgeId,
+            word: tile.label,
+            tagline: WALL_CARTRIDGES.find((c) => c.id === tile.cartridgeId)?.tagline ?? "",
+            done: false,
+          }));
+  dailyWallIdsRef.current = wallTiles.map((tile) => tile.cartridgeId);
+  const wallNotice =
+    wall?.kind === "unavailable" ? WALL_UNAVAILABLE_LINE : wall?.kind === "paired" && wallTiles.length === 0 ? WALL_EMPTY_LINE : null;
 
   function sendToCartridge(msg: KernelToCartridgeMessage) {
     iframeRef.current?.contentWindow?.postMessage(msg, "*");
@@ -210,12 +281,11 @@ export function KernelShell() {
       .then((d) => setSpeechStatus(d))
       .catch(() => undefined);
 
-    // Is this screen a paired device? One small request; an unpaired screen never asks again.
-    pairedProbeRef.current = fetch("/api/kernel/session", { cache: "no-store" })
-      .then((r) => r.json())
-      .then((d: { paired?: boolean }) => d?.paired === true)
-      .catch(() => false);
-    void pairedProbeRef.current.then(setPaired);
+    // Is this screen a paired device, and what is on its wall today? One small request; an unpaired
+    // screen never asks again.
+    setTodayIso(deviceToday());
+    if (!markedPaired()) setWall({ kind: "preview" });
+    void loadWall();
 
     // A paired child who leaves the page ends the session ("child_left").
     const onPageHide = () => {
@@ -347,9 +417,24 @@ export function KernelShell() {
     if (activeId) {
       setFrameHeight(DEFAULT_FRAME_HEIGHT);
       handleIframeLoad();
+    } else if (paired) {
+      // Back on the wall: ask again, once the last turn is saved, so "Done" and the tiles are current.
+      void commitChainRef.current.then(loadWall);
     }
     return () => window.removeEventListener("message", onMessage);
   }, [activeId]);
+
+  function loadWall(): Promise<Wall> {
+    const asked = fetchWall();
+    wallProbeRef.current = asked;
+    void asked.then((answer) => {
+      if (wallProbeRef.current !== asked) return;
+      // A wall already on the screen stays when a refresh of it fails; every tile is checked again
+      // by the server when it is opened.
+      setWall((shown) => (answer.kind === "unavailable" && shown?.kind === "paired" ? shown : answer));
+    });
+    return asked;
+  }
 
   function showStore(store: KernelStoreState) {
     setStoreSnapshot({
@@ -365,7 +450,7 @@ export function KernelShell() {
     return {
       protocolVersion: PROTOCOL_VERSION,
       cartridgeId,
-      today: new Date().toISOString().slice(0, 10),
+      today: deviceToday(),
       childSeed: `hmac-child-${cartridgeId}-demo`,
       familySeed: `hmac-family-${cartridgeId}-demo`,
       sharedDaysPlayed: 1,
@@ -382,9 +467,9 @@ export function KernelShell() {
     };
   }
 
-  // A paired device's boot payload: the saved state, the child's skills and the per-Cartridge
-  // seeds, from the server. Null when this Cartridge cannot be booted from there (it is not
-  // registered yet, or the server is out of reach); the tile then runs as a preview.
+  // A paired device's boot payload: today's unit, the saved state, the child's skills and the
+  // per-Cartridge seeds, from the server. Null when the server will not or cannot boot it: a
+  // guardian has turned it off since the wall was drawn, or the server is out of reach.
   async function persistedBoot(cartridgeId: string): Promise<KernelBootPayload | null> {
     try {
       const res = await fetch("/api/kernel/session", {
@@ -402,12 +487,18 @@ export function KernelShell() {
     }
   }
 
-  async function bootFor(cartridgeId: string): Promise<KernelBootPayload> {
+  // Null on a paired screen whose tile cannot be opened: the showcase card is never shown instead.
+  async function bootFor(cartridgeId: string): Promise<KernelBootPayload | null> {
     const store = (storesRef.current[cartridgeId] ??= { revision: 0, state: {}, recentRushes: 0, events: [] });
-    const isPaired = await (pairedProbeRef.current ?? Promise.resolve(false));
-    const saved = isPaired ? await persistedBoot(cartridgeId) : null;
-    persistedRef.current[cartridgeId] = saved !== null;
-    if (!saved) return previewBoot(cartridgeId, store);
+    const known = await (wallProbeRef.current ?? loadWall());
+    persistedRef.current[cartridgeId] = known.kind !== "preview";
+    if (known.kind === "preview") return previewBoot(cartridgeId, store);
+    const saved = known.kind === "paired" ? await persistedBoot(cartridgeId) : null;
+    if (!saved) return null;
+    // The assignment these turns belong to, for as long as this card is open.
+    const assignmentId = saved.assignment?.assignmentId;
+    if (typeof assignmentId === "string") assignmentIdsRef.current[cartridgeId] = assignmentId;
+    else delete assignmentIdsRef.current[cartridgeId];
     // The page's own copy mirrors what the server holds, for the wall's badges and the lab.
     store.revision = saved.revision;
     store.state = saved.state;
@@ -431,6 +522,11 @@ export function KernelShell() {
     void pending.boot
       .then((bootPayload) => {
         if (activeIdRef.current !== cartridgeId || bootCacheRef.current !== pending) return;
+        if (!bootPayload) {
+          setActiveId(null);
+          setNotice(TILE_UNAVAILABLE_LINE);
+          return;
+        }
         // The page's copy is what was last saved, so a Cartridge that reloads picks up from there.
         const store = (storesRef.current[cartridgeId] ??= { revision: 0, state: {}, recentRushes: 0, events: [] });
         showStore(store);
@@ -544,6 +640,7 @@ export function KernelShell() {
         body: JSON.stringify({
           sessionId,
           cartridgeId,
+          assignmentId: assignmentIdsRef.current[cartridgeId],
           requestId: commit.requestId,
           // A turn sent before the last one was acknowledged still follows it.
           expectedRevision: Math.max(commit.expectedRevision, store.revision),
@@ -899,29 +996,30 @@ export function KernelShell() {
               ← Quark Tutor
             </Link>
           </header>
-          <div className={styles.wallGrid}>
-            {dailyWall.map((tile) => {
-              const spec = WALL_CARTRIDGES.find((c) => c.id === tile.cartridgeId)!;
-              const st = storesRef.current[spec.id];
-              const rightTurns = st?.events.filter((e) => e.outcome === "right").length ?? 0;
+          <div className={styles.wallGrid} aria-busy={wall === null} style={wall === null ? { visibility: "hidden" } : undefined}>
+            {wallTiles.map((tile) => {
+              const st = storesRef.current[tile.cartridgeId];
+              const done = paired ? tile.done : (st?.events.some((e) => e.outcome === "right") ?? false);
               return (
                 <button
-                  key={spec.id}
+                  key={tile.cartridgeId}
                   type="button"
-                  className={`${styles.wallTile} ${rightTurns > 0 ? styles.wallTileExplored : ""}`}
+                  className={`${styles.wallTile} ${done ? styles.wallTileExplored : ""}`}
                   disabled={sessionPaused}
-                  onClick={() => setActiveId(spec.id)}
+                  onClick={() => setActiveId(tile.cartridgeId)}
                 >
                   <div>
-                    <div className={styles.tileWord}>{spec.word}</div>
-                    <div className={styles.tileTagline}>{spec.tagline}</div>
+                    <div className={styles.tileWord}>{tile.word}</div>
+                    <div className={styles.tileTagline}>{tile.tagline}</div>
                   </div>
-                  {rightTurns > 0 && <div className={styles.tileBadge}>Done</div>}
+                  {done && <div className={styles.tileBadge}>Done</div>}
                 </button>
               );
             })}
           </div>
-          {(sessionPaused || notice) && <div className={styles.notice}>{sessionPaused ? SESSION_PAUSED_LINE : notice}</div>}
+          {(sessionPaused || notice || wallNotice) && (
+            <div className={styles.notice}>{sessionPaused ? SESSION_PAUSED_LINE : (notice ?? wallNotice)}</div>
+          )}
         </section>
       ) : (
         <>

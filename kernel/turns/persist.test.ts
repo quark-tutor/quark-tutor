@@ -12,7 +12,9 @@ vi.mock("@/kernel/turns/request", async (importOriginal) => ({
 
 import { GET as sessionGet, POST as sessionPost } from "@/app/api/kernel/session/route";
 import { POST as turnPost } from "@/app/api/kernel/turn/route";
+import { INQUIRY_UNITS } from "@/cartridges/wall-cartridges";
 import { assertPrivacySafeBoot, MAX_STATE_BYTES, type LearningEventInput } from "../bridge/protocol";
+import { FakeDb, type Row } from "../testing/fake-db";
 import {
   ageInYears,
   authenticateDevice,
@@ -32,156 +34,6 @@ import {
 } from "./persist";
 
 // ---------------------------------------------------------------------------------------------
-// A small in-memory stand-in for the Data API client: just the calls kernel/turns/persist.ts makes.
-// It keeps the two rules of the real tables that the commit relies on: (child_id, cartridge_id)
-// is unique in cartridge_states, and an update touches only the rows its filters match.
-// ---------------------------------------------------------------------------------------------
-
-type Row = Record<string, unknown>;
-type Reply = { data: unknown; error: { code?: string; message: string } | null };
-
-const UNIQUE: Record<string, string[]> = {
-  cartridge_states: ["child_id", "cartridge_id"],
-  skill_states: ["child_id", "skill_key"],
-};
-
-class FakeDb {
-  tables: Record<string, Row[]> = {};
-  // Make one kind of call fail, e.g. { table: "learning_events", op: "insert" }.
-  failing: { table: string; op: string } | null = null;
-  calls: Array<{ table: string; op: string }> = [];
-
-  rows(table: string): Row[] {
-    return (this.tables[table] ??= []);
-  }
-  from(table: string): FakeQuery {
-    return new FakeQuery(this, table);
-  }
-}
-
-class FakeQuery implements PromiseLike<Reply> {
-  private op: "select" | "insert" | "update" | "upsert" | "delete" = "select";
-  private filters: Array<(row: Row) => boolean> = [];
-  private payload: Row[] = [];
-  private conflictKeys: string[] = [];
-  private sort: { column: string; ascending: boolean } | null = null;
-  private max: number | null = null;
-  private shape: "many" | "single" | "maybeSingle" = "many";
-  private db: FakeDb;
-  private table: string;
-
-  constructor(db: FakeDb, table: string) {
-    this.db = db;
-    this.table = table;
-  }
-
-  select(): this {
-    return this;
-  }
-  insert(rows: Row | Row[]): this {
-    this.op = "insert";
-    this.payload = Array.isArray(rows) ? rows : [rows];
-    return this;
-  }
-  update(patch: Row): this {
-    this.op = "update";
-    this.payload = [patch];
-    return this;
-  }
-  upsert(row: Row, options: { onConflict: string }): this {
-    this.op = "upsert";
-    this.payload = [row];
-    this.conflictKeys = options.onConflict.split(",");
-    return this;
-  }
-  delete(): this {
-    this.op = "delete";
-    return this;
-  }
-  eq(column: string, value: unknown): this {
-    this.filters.push((row) => row[column] === value);
-    return this;
-  }
-  is(column: string, value: null): this {
-    this.filters.push((row) => (row[column] ?? null) === value);
-    return this;
-  }
-  in(column: string, values: unknown[]): this {
-    this.filters.push((row) => values.includes(row[column]));
-    return this;
-  }
-  gte(column: string, value: string): this {
-    this.filters.push((row) => String(row[column]) >= value);
-    return this;
-  }
-  order(column: string, options: { ascending: boolean }): this {
-    this.sort = { column, ascending: options.ascending };
-    return this;
-  }
-  limit(count: number): this {
-    this.max = count;
-    return this;
-  }
-  maybeSingle(): this {
-    this.shape = "maybeSingle";
-    return this;
-  }
-  single(): this {
-    this.shape = "single";
-    return this;
-  }
-  then<A = Reply, B = never>(resolve?: ((value: Reply) => A | PromiseLike<A>) | null, reject?: ((reason: unknown) => B | PromiseLike<B>) | null): Promise<A | B> {
-    return Promise.resolve(this.run()).then(resolve, reject);
-  }
-
-  private run(): Reply {
-    this.db.calls.push({ table: this.table, op: this.op });
-    if (this.db.failing?.table === this.table && this.db.failing.op === this.op) {
-      return { data: null, error: { code: "XX000", message: `simulated ${this.op} failure on ${this.table}` } };
-    }
-    const rows = this.db.rows(this.table);
-    const matches = (row: Row) => this.filters.every((filter) => filter(row));
-    let out: Row[] = [];
-
-    if (this.op === "select") {
-      out = rows.filter(matches);
-      if (this.sort) {
-        const { column, ascending } = this.sort;
-        out = [...out].sort((a, b) => (String(a[column]) < String(b[column]) ? -1 : 1) * (ascending ? 1 : -1));
-      }
-      if (this.max !== null) out = out.slice(0, this.max);
-    } else if (this.op === "insert") {
-      const unique = UNIQUE[this.table];
-      for (const row of this.payload) {
-        if (unique && rows.some((existing) => unique.every((key) => existing[key] === row[key]))) {
-          return { data: null, error: { code: "23505", message: "duplicate key value violates unique constraint" } };
-        }
-        const stored = { ...(this.table === "sessions" || this.table === "review_queue" ? { id: randomUUID() } : {}), ...row };
-        rows.push(stored);
-        out.push(stored);
-      }
-    } else if (this.op === "update") {
-      for (const row of rows.filter(matches)) {
-        Object.assign(row, this.payload[0]);
-        out.push(row);
-      }
-    } else if (this.op === "upsert") {
-      const row = this.payload[0];
-      const existing = rows.find((candidate) => this.conflictKeys.every((key) => candidate[key] === row[key]));
-      if (existing) Object.assign(existing, row);
-      else rows.push({ ...row });
-      out = [existing ?? row];
-    } else {
-      this.db.tables[this.table] = rows.filter((row) => !matches(row));
-    }
-
-    if (this.shape === "many") return { data: out.map((row) => ({ ...row })), error: null };
-    if (out.length === 0 && this.shape === "single") return { data: null, error: { code: "PGRST116", message: "no rows" } };
-    return { data: out[0] ? { ...out[0] } : null, error: null };
-  }
-}
-
-// ---------------------------------------------------------------------------------------------
 
 const TOKEN = "device-token-0123456789abcdef";
 const DEVICE: DeviceContext = {
@@ -194,13 +46,27 @@ const DEVICE: DeviceContext = {
   childSeed: Buffer.alloc(32, 7),
   familySeed: Buffer.alloc(32, 9),
 };
+const LOOK_UNIT = "55555555-5555-4555-8555-555555555555";
 const NOW = new Date("2026-12-23T20:00:00.000Z"); // 10:00 on 23 December in Honolulu
 
 function seeded(): FakeDb {
   const db = new FakeDb();
   db.tables.cartridges = [
-    { id: "boat", skill_keys: ["math.times-3-4"] },
-    { id: "look", skill_keys: [] },
+    { id: "boat", title: "Boat", status: "approved", kind: "practice", domains: ["math"], skill_keys: ["math.times-3-4"] },
+    { id: "look", title: "Look", status: "approved", kind: "exploration", domains: ["art"], skill_keys: [] },
+  ];
+  db.tables.curriculum_units = [
+    {
+      id: LOOK_UNIT,
+      cartridge_id: "look",
+      subject_tags: ["great-wave", "hokusai"],
+      domains: ["art"],
+      lens: "explore",
+      reading_band: "chapter_books",
+      values_points: [],
+      approved: true,
+      payload: { ...INQUIRY_UNITS.look, unitId: "look-from-the-commons" },
+    },
   ];
   db.tables.skills = [{ key: "math.times-3-4" }];
   return db;
@@ -396,7 +262,7 @@ describe("bootSession", () => {
       sharedDaysPlayed: 1,
       state: {},
       revision: 0,
-      assignment: null,
+      assignment: { assignmentId: db.tables.assignments.find((row) => row.cartridge_id === "boat")!.id, lowerDoorstep: false },
       skills: { "math.times-3-4": { place: "not_yet", pKnown: 0.1 } },
       childSeed: deriveCartridgeSeed(DEVICE.childSeed, "boat"),
       familySeed: deriveCartridgeSeed(DEVICE.familySeed, "boat"),
@@ -413,6 +279,51 @@ describe("bootSession", () => {
     expect(look.boot.childSeed).not.toBe(boot.childSeed);
     expect(look.boot.familySeed).not.toBe(boot.familySeed);
     expect(look.boot.skills).toEqual({});
+    expect(look.boot.assignment).toMatchObject({ unitId: "look-from-the-commons", lowerDoorstep: false, layers: INQUIRY_UNITS.look.layers });
+    expect(look.boot.assignment!.assignmentId).toBe(db.tables.assignments.find((row) => row.cartridge_id === "look")!.id);
+  });
+
+  it("refuses with 403, starting no session, a Cartridge that is not approved, is turned off, or is blackballed", async () => {
+    const off = { family_id: DEVICE.familyId, cartridge_id: "look", enabled: true, slots_per_day: 1, settings: {} };
+    const ball = { family_id: DEVICE.familyId, cartridge_id: null, topic: null, point_number: null, lifted_at: null };
+    const cases: Array<[string, (db: FakeDb) => void, string]> = [
+      ["not approved", (db) => void (db.tables.cartridges[1].status = "dev_only"), "cartridge_not_approved"],
+      ["off for the household", (db) => void (db.tables.family_cartridges = [{ ...off, child_id: null, enabled: false }]), "cartridge_disabled"],
+      ["no slots a day", (db) => void (db.tables.family_cartridges = [{ ...off, child_id: null, slots_per_day: 0 }]), "cartridge_disabled"],
+      ["off for this child", (db) => void (db.tables.family_cartridges = [{ ...off, child_id: null }, { ...off, child_id: DEVICE.childId, enabled: false }]), "cartridge_disabled"],
+      ["the Cartridge blackballed", (db) => void (db.tables.blackballs = [{ ...ball, cartridge_id: "look" }]), "blackballed"],
+      ["the unit's topic blackballed", (db) => void (db.tables.blackballs = [{ ...ball, topic: "Hokusai" }]), "blackballed"],
+      [
+        "a value point the unit touches blackballed",
+        (db) => {
+          db.tables.curriculum_units[0].values_points = [7];
+          db.tables.assignments = [{ id: randomUUID(), child_id: DEVICE.childId, cartridge_id: "look", unit_id: LOOK_UNIT, scheduled_day: "2026-12-23", status: "live", policy: "passed", policy_notes: null, created_at: "2026-12-20T00:00:00Z" }];
+          db.tables.blackballs = [{ ...ball, point_number: 7 }];
+        },
+        "blackballed",
+      ],
+    ];
+    for (const [what, arrange, code] of cases) {
+      const db = seeded();
+      arrange(db);
+      expect(await bootSession(DEVICE, "look", asDb(db), NOW), what).toMatchObject({ status: 403, body: { paired: true, error: code } });
+      expect(db.tables.sessions ?? [], what).toHaveLength(0);
+      expect((await bootSession(DEVICE, "boat", asDb(db), NOW)).status, `${what}: Boat still opens`).toBe(200);
+    }
+
+    // Turned off for the household but on for this child; and a blackball since lifted.
+    const db = seeded();
+    db.tables.family_cartridges = [{ ...off, child_id: null, enabled: false }, { ...off, child_id: DEVICE.childId }];
+    db.tables.blackballs = [{ ...ball, topic: "Hokusai", lifted_at: "2026-12-20T00:00:00Z" }];
+    expect((await bootSession(DEVICE, "look", asDb(db), NOW)).status).toBe(200);
+  });
+
+  it("will not boot a unit whose payload a card cannot teach", async () => {
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const db = seeded();
+    db.tables.curriculum_units[0].payload = { unitId: "broken", subjectKey: "x", skillKeys: [], layers: [] };
+    expect(await bootSession(DEVICE, "look", asDb(db), NOW)).toMatchObject({ status: 404, body: { error: "no_unit_today" } });
+    expect(quiet).toHaveBeenCalledTimes(1);
   });
 
   it("loads the saved state, the child's skills, and the settings (the child's own over the household's)", async () => {
@@ -420,8 +331,8 @@ describe("bootSession", () => {
     db.tables.cartridge_states = [{ child_id: DEVICE.childId, family_id: DEVICE.familyId, cartridge_id: "boat", state: { money: 31 }, revision: 7 }];
     db.tables.skill_states = [{ child_id: DEVICE.childId, skill_key: "math.times-3-4", place: "checked", p_known: "0.6" }];
     db.tables.family_cartridges = [
-      { family_id: DEVICE.familyId, cartridge_id: "boat", child_id: null, settings: { tables: [3, 4] } },
-      { family_id: DEVICE.familyId, cartridge_id: "boat", child_id: DEVICE.childId, settings: { tables: [6, 7] } },
+      { family_id: DEVICE.familyId, cartridge_id: "boat", child_id: null, enabled: true, slots_per_day: 1, settings: { tables: [3, 4] } },
+      { family_id: DEVICE.familyId, cartridge_id: "boat", child_id: DEVICE.childId, enabled: true, slots_per_day: 1, settings: { tables: [6, 7] } },
     ];
     const { boot } = await booted(db);
     expect(boot.state).toEqual({ money: 31 });
@@ -675,6 +586,50 @@ describe("commitTurn", () => {
     const { sessionId } = await booted(db);
     await commit(db, sessionId, 0, { childInput: "w".repeat(2_000) });
     expect(db.tables.learning_events[0].child_input).toHaveLength(500);
+  });
+});
+
+describe("a turn and its assignment", () => {
+  const assigned = async (db: FakeDb) => {
+    const { sessionId, boot } = await booted(db);
+    return { sessionId, assignmentId: boot.assignment!.assignmentId as string };
+  };
+  const row = (db: FakeDb) => db.tables.assignments.find((a) => a.cartridge_id === "boat")!;
+
+  it("records the assignment on the turn, and marks it done when the question is answered", async () => {
+    const db = seeded();
+    const { sessionId, assignmentId } = await assigned(db);
+    await commit(db, sessionId, 0, { outcome: "miss" }, { assignmentId });
+    expect(db.tables.learning_events[0].assignment_id).toBe(assignmentId);
+    expect(row(db).status).toBe("live");
+    await commit(db, sessionId, 1, { outcome: "right" }, { assignmentId });
+    expect(row(db).status).toBe("done");
+
+    // Going on after that is still the same assignment, and it stays done.
+    await commit(db, sessionId, 2, { outcome: "miss" }, { assignmentId });
+    expect(db.tables.learning_events.map((e) => e.assignment_id)).toEqual([assignmentId, assignmentId, assignmentId]);
+    expect(row(db).status).toBe("done");
+  });
+
+  it("is done too when the question is handed to a person", async () => {
+    const db = seeded();
+    const { sessionId, assignmentId } = await assigned(db);
+    await commit(db, sessionId, 0, { outcome: "handoff" }, { assignmentId });
+    expect(row(db).status).toBe("done");
+  });
+
+  it("does not take the word of a screen that names another child's assignment, or another Cartridge's", async () => {
+    const db = seeded();
+    const { sessionId } = await assigned(db);
+    const theirs = randomUUID();
+    db.tables.assignments.push({ id: theirs, child_id: "another-child", cartridge_id: "boat", status: "live" });
+    const looks = randomUUID();
+    db.tables.assignments.push({ id: looks, child_id: DEVICE.childId, cartridge_id: "look", status: "live" });
+    for (const [revision, assignmentId] of [theirs, looks, "not-a-uuid", undefined].entries()) {
+      expect((await commit(db, sessionId, revision, {}, { assignmentId })).status).toBe(200);
+    }
+    expect(db.tables.learning_events.map((e) => e.assignment_id)).toEqual([null, null, null, null]);
+    expect(db.tables.assignments.filter((a) => a.status === "done")).toHaveLength(0);
   });
 });
 

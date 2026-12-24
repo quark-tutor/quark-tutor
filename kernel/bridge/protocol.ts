@@ -181,12 +181,28 @@ export function normalizeMediaOrigin(origin: string | undefined | null): string 
   }
 }
 
-export function assertPrivacySafeBoot(boot: KernelBootPayload): void {
-  for (const key of Object.keys(boot)) {
-    if (FORBIDDEN_BOOT_KEYS.has(key)) {
-      throw new Error(`Privacy violation: forbidden identity field "${key}" in KernelBootPayload.`);
+function forbiddenKeyIn(value: unknown): string | null {
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      const found = forbiddenKeyIn(item);
+      if (found) return found;
     }
+    return null;
   }
+  if (!isPlainObject(value)) return null;
+  for (const [key, inner] of Object.entries(value)) {
+    if (FORBIDDEN_BOOT_KEYS.has(key)) return key;
+    const found = forbiddenKeyIn(inner);
+    if (found) return found;
+  }
+  return null;
+}
+
+// No identity field anywhere the Kernel fills in: the payload itself, the family's settings and the
+// assigned unit. (`state` is the Cartridge's own save, handed back as it was written.)
+export function assertPrivacySafeBoot(boot: KernelBootPayload): void {
+  const found = forbiddenKeyIn({ ...boot, state: null });
+  if (found) throw new Error(`Privacy violation: forbidden identity field "${found}" in KernelBootPayload.`);
   if (boot.mediaOrigin !== undefined && normalizeMediaOrigin(boot.mediaOrigin) === null) {
     throw new Error(`Invalid mediaOrigin "${boot.mediaOrigin}" in KernelBootPayload (must be a bare http/https origin).`);
   }

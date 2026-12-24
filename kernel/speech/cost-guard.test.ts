@@ -1,13 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
+import { collectWallSpeakableLines } from "@/cartridges/wall-cartridges";
+
+vi.mock("server-only", () => ({}));
+
 import { checkLiveCloudSpeechGuard, isLiveCloudSpeechAllowed } from "./cost-guard";
 
 const googleMocks = vi.hoisted(() => ({
   hasGoogleCredentials: vi.fn<() => boolean>(),
-  readCachedPhraseMp3: vi.fn(),
   synthesizePhraseMp3: vi.fn(),
   transcribeGoogleChirp3: vi.fn(),
-  TUTOR_VOICE: "en-US-Chirp3-HD-Sulafat",
 }));
 
 const groqMocks = vi.hoisted(() => ({
@@ -15,7 +17,11 @@ const groqMocks = vi.hoisted(() => ({
   transcribeWhisperTurbo: vi.fn(),
 }));
 
-vi.mock("@/kernel/speech/google-cloud", () => googleMocks);
+vi.mock("@/kernel/speech/google-cloud", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/kernel/speech/google-cloud")>()),
+  ...googleMocks,
+  CACHE_DIR: "no-such-folder", // this machine's own clips stay out of the test
+}));
 vi.mock("@/kernel/speech/whisper-cloud", () => groqMocks);
 
 import { GET as sayGet } from "@/app/api/speech/say/route";
@@ -36,12 +42,13 @@ describe("Production cloud-speech cost guard", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     googleMocks.hasGoogleCredentials.mockReturnValue(true);
-    googleMocks.readCachedPhraseMp3.mockReturnValue(null);
+    for (const name of ["NEXT_PUBLIC_SUPABASE_URL", "SUPABASE_SECRET_KEY", "R2_ACCOUNT_ID"]) vi.stubEnv(name, "");
     googleMocks.synthesizePhraseMp3.mockResolvedValue({
       mp3: new Uint8Array([1, 2, 3]),
       cacheHit: false,
       hash: "abc123",
       replacements: [],
+      billedChars: 0,
     });
     googleMocks.transcribeGoogleChirp3.mockResolvedValue("lava");
     groqMocks.hasGroqCredentials.mockReturnValue(true);
@@ -95,19 +102,15 @@ describe("Production cloud-speech cost guard", () => {
   it("still serves already-cached MP3s on /api/speech/say in production at $0 cost", async () => {
     vi.stubEnv("NODE_ENV", "production");
     vi.stubEnv("QUARK_ALLOW_PUBLIC_CLOUD_SPEECH", "");
-    googleMocks.readCachedPhraseMp3.mockReturnValue({
-      mp3: new Uint8Array([9, 8, 7]),
-      cacheHit: true,
-      hash: "cached-hash",
-      replacements: [{ word: "Hawaiʻi", ipa: "ha.ˈwaj.ʔi" }],
-    });
 
-    const req = new NextRequest(`http://localhost:3000/api/speech/say?text=${encodeURIComponent(ALLOWED_PHRASE)}`);
+    const shipped = collectWallSpeakableLines()[0].text; // one of the 42 clips in public/wall-audio
+    const req = new NextRequest(`http://localhost:3000/api/speech/say?text=${encodeURIComponent(shipped)}`);
     const res = await sayGet(req);
 
     expect(res.status).toBe(200);
     expect(res.headers.get("Content-Type")).toBe("audio/mpeg");
     expect(res.headers.get("X-Speech-Cache")).toBe("HIT");
+    expect(res.headers.get("X-Speech-Cache-Source")).toBe("static");
     expect(googleMocks.synthesizePhraseMp3).not.toHaveBeenCalled();
   });
 
