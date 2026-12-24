@@ -4,6 +4,15 @@ Every product, architecture, and workflow decision `quark-tutor` rests on, newes
 
 ---
 
+## 23 December 2026: Database-backed Wonder Wall & Boat + Cloudflare R2 `Sulafat` audio cache
+
+- **Briefing the 4th and final slice of *The Wonder Wall & Tutor Kernel* (`docs/db-wall-r2-audio-slice.md`):**
+  - Seed and register the 6 canonical Wonder Wall Cartridges (`look`, `wonder`, `listen`, `world`, `story` as `kind = 'exploration'`; `boat` as `kind = 'practice'`) and multi-domain `skills` + approved `curriculum_units` (at least 2 units per Inquiry Cartridge with explicit `rubric` fields for the live LLM judge alongside clean `accepted` answers) idempotently on `quark-tutor-test` via `npm run wall:seed`.
+  - Serve paired screens dynamically from `curriculum_units` + `assignments` (respecting `cartridges.status = 'approved'`, `family_cartridges`, active `blackballs`, real daily date rotation, multi-tag `subject_tags` cross-tile deduplication, unseen-unit recycling, and *"lower the doorstep"* avoidance handling), while keeping the static 6-card showcase as the \$0 zero-DB fallback for unpaired public visitors on `https://quarktutor.org/wall`.
+  - Add a three-tier `Sulafat` TTS cache (`public/wall-audio/` → local `.speech-cache/` → Cloudflare R2 `speech/sulafat/<hash>.mp3`, linked in `content_items` and metered in `spend_ledger`) so every Commons phrase (including Hawaiian-IPA `<phoneme>` SSML clips) is synthesized once globally and served at \$0 egress without ever bloating Postgres.
+
+---
+
 ## 23 December 2026: Released to `main` (`b54e72d`)
 
 - **Released to `main`, 23 December 2026:** live multi-provider answer judge, hints-never-answers and turn persistence (`docs/judge-persistence-slice.md`, plus the prior release's records commit `dcfed8e`, 8 commits fast-forwarded `6ec418e..b54e72d`). Brandon typed `/wwc:job docs/judge-persistence-slice.md` to start the job, `/wwc:release` cleanly at the plate (07:34), and `"Go"` at the release stop (08:23). The push changed no migration, so it started no migrations run. On `https://quarktutor.org` the judge answers by the word rule and calls no model: Vercel holds no model key, and no device is paired.
