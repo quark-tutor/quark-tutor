@@ -169,6 +169,10 @@ async function seed() {
   console.log(`  copied up at no cost: ${tally.copied.static} from the site's own clips, ${tally.copied.disk} from this machine's cache`);
   console.log(`  content_items: ${rows.count} audio rows (${tally.newlyListed} listed by this run)`);
   console.log(`  text-to-speech calls: ${tally.made}, ${tally.chars} characters, $${tally.usd.toFixed(4)} at list price (free inside Google's first million a month)`);
+  const ledger = await db.from("spend_ledger").select("units, cost_usd").eq("kind", "tts_generate").is("family_id", null).limit(1_000);
+  must(ledger.error, "Reading the spend ledger failed");
+  const spent = (ledger.data ?? []).reduce((sum, row) => sum + Number(row.cost_usd), 0);
+  console.log(`  spend ledger: ${ledger.data!.length} text-to-speech lines with no family, $${spent.toFixed(4)} in all`);
   console.log(`\nwall:seed DONE — the Commons catalog is in place.`);
 }
 

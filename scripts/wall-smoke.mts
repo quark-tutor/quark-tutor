@@ -248,9 +248,12 @@ const daily = (db: Db) => group("2. The daily wall", async (check) => {
       const world = tiles.find((tile) => tile.cartridgeId === "world");
       if (day === 0 && world) ok((await db.from("assignments").update({ status: "done" }).eq("id", world.assignmentId)).error, "finishing World");
     }
+    // Each day's order is the first day's, turned by one more place, less any tile that has no unit.
     const [first, second] = orders;
-    const both = first.filter((id) => second.includes(id));
-    must(JSON.stringify([...both.slice(first[0] === both[0] ? 1 : 0), ...(first[0] === both[0] ? [first[0]] : [])]) === JSON.stringify(second), `day 1 ${first.join(" ")}; day 2 ${second.join(" ")}`);
+    orders.forEach((order, day) => {
+      const turned = [...first.slice(day % 6), ...first.slice(0, day % 6)].filter((id) => order.includes(id));
+      must(order.length >= 5 && order.join() === turned.join(), `day ${day + 1} is ${order.join(" ")}, not ${turned.join(" ")}`);
+    });
 
     const { data, error } = await db.from("assignments").select("week_start, unit_id").eq("child_id", device.childId).not("unit_id", "is", null);
     ok(error, "reading the assignments");
