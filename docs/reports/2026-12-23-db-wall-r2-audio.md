@@ -1,7 +1,7 @@
 # Report: database-backed Wonder Wall & Boat, and the R2 read-aloud cache
 
 **Brief:** `docs/db-wall-r2-audio-slice.md`
-**Date:** 23 December 2026, 21:54 to 22:35. Size: a slice (8 hours).
+**Date:** 23 December 2026, 21:54 to 22:28. Size: a slice (8 hours).
 **Branch:** `phase-1-kernel`, the one checked out and the one the brief names
 **Stop:** the plate, the brief's only stop
 **Cost:** about $0.19 at list prices. $0.1712 is the seed's 32 new read-aloud clips, which are free inside Google's first million characters a month. The rest is under $0.02: model calls and one test clip in each smoke run.
