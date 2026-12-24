@@ -24,11 +24,13 @@
    - **Exploration vs. rigorous:** an `'exploration'` Cartridge is the Wonder Wall — curiosity with no syllabus, so it need not name a skill. `'practice'`, `'course'` and `'benchmark'` Cartridges teach or measure, so each must.
 2. **`family_cartridges` (Parent Lineup & Settings):**
    - `(family_id, child_id nullable, cartridge_id, enabled, slots_per_day, settings jsonb)` — `child_id is null` sets a household-wide rule shared across siblings; non-null overrides for one child.
+   - **As built:** with no row, the six Wonder Wall Cartridges are on and any other is off; `enabled = false` or `slots_per_day = 0` hides the tile and refuses its boot. Boat's `settings` are `{ goods: [{ id, price, maxCrates? }], skillKeys? }`.
    - `children.omakase_tier` (`'appetizer' | 'focused' | 'full'`, default `'appetizer'`) is the guardian's Omakase appetite lever for that child: Wonder Wall curiosity, Wonder Wall plus chosen rigorous subjects, or the full curriculum spine.
 3. **`curriculum_units` + `assignments` (Shared Commons & Per-Family Gate):**
    - `curriculum_units`: Global nickname-free units written once (`cartridge_id`, `skill_keys[]`, `domains[]`, `subject_tags[]`, `reading_band`, `lens`, `values_points[]`, `framing`, `payload jsonb`). `domains[]` and `subject_tags[]` are GIN-indexed, because real topics rarely sit in one box: *Pont du Gard* is history, geography and structural engineering at once.
    - A unit's `skill_keys[]` may be empty only under an `'exploration'` Cartridge. The `enforce_curriculum_unit_skill_keys()` trigger (`BEFORE INSERT OR UPDATE`) reads the parent Cartridge's `kind` and rejects a unit with no skill under any rigorous kind.
    - `assignments`: Per-child scheduled queue (`week_start`, `scheduled_day`, `status: 'review' | 'live' | 'done'`, `policy: 'pending' | 'passed' | 'blocked'`, `policy_notes`).
+   - **As built:** `GET /api/kernel/wall` fills an empty slot with an approved unit whose `values_points` is empty, as a `live`, `passed` assignment, with no guardian tap until the guardian screen exists. A unit with a value point appears only through an assignment that has already passed.
 4. **`cartridge_states` (Per-Child Save File):**
    - `(child_id, family_id, cartridge_id, schema_version, revision, state jsonb <= 64 KB)` — optimistic concurrency via `revision`, zero PII.
 5. **`learning_events` (Monthly Range-Partitioned Unified Turn Log):**
@@ -65,7 +67,7 @@ Two layers guard every table, and the migration refuses to finish if either is m
 ## 3. Typed `postMessage` Protocol (`kernel/bridge/protocol.ts`)
 
 ### Kernel → Cartridge (`KernelToCartridgeMessage`)
-- `kernel:boot` — delivers `{ protocolVersion, today, childSeed, familySeed, sharedDaysPlayed, readingBand, ageBand, mediaOrigin?, settings, skills, state, revision, assignment }` (`mediaOrigin` is validated as a bare `http:`/`https:` origin for same-origin `/wall-media/` images; zero child PII).
+- `kernel:boot` — delivers `{ protocolVersion, today, childSeed, familySeed, sharedDaysPlayed, readingBand, ageBand, mediaOrigin?, settings, skills, state, revision, assignment }` (`mediaOrigin` is validated as a bare `http:`/`https:` origin for same-origin `/wall-media/` images; zero child PII). `assignment` is today's unit payload with `assignmentId` and `lowerDoorstep`, or those two alone for a Cartridge with no unit, such as Boat.
 - `kernel:childInput` — delivers `{ text, inputMode: "talk" | "type" | "tap" }` when the child submits or speaks an answer via the outer Kernel bar.
 - `kernel:readProgress` — optional playback progress signal `{ lineId, phraseIndex, playing }` (currently ignored by Wonder Wall Cartridges so text stays calm and unhighlighted like a printed page, per 8 Dec 2026 decision).
 - `kernel:judgeResult` — returns `{ requestId, verdict, fallbackUsed }`, where `verdict` is `right | close | hint | not_yet | not_a_guess` (`hint`: the child answered the most recent clue instead of the question). The judge's reasoning never crosses the bridge: the Cartridge shows the line it wrote in advance for the verdict.

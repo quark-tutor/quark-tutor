@@ -4,6 +4,24 @@ Every product, architecture, and workflow decision `quark-tutor` rests on, newes
 
 ---
 
+## 23 December 2026: Neutral units need no tap yet, new Cartridges start off, and the database wall job's other builder's calls
+
+Builder's calls, made in the database wall and R2 audio job on 23 December 2026 and said at its plate (`docs/reports/2026-12-23-db-wall-r2-audio.md`). Brandon typed `/wwc:job docs/db-wall-r2-audio-slice.md` to start the job and `/wwc:release` at the plate at 22:42, clean, with no failure named.
+
+- **A unit that touches no value point goes onto a child's wall with no guardian tap (the brief's decision, repeated here because it touches rule 2):** rule 2 says nothing reaches a child without a guardian's "Looks good". No real device can be paired, so no real child meets this yet; the guardian screen of *Quick parent setup, belief quiz & screen linking* is where the tap goes. A unit that touches a value point never appears without an assignment that has already passed.
+- **A Cartridge outside the six Wonder Wall ones is off until a family turns it on.** The brief set the default only for the six.
+- **The wall and the boot ask the same questions,** so a tile that is not on the wall cannot be opened by its id either.
+- **A blackballed topic matches whole words, without accents, and errs toward stopping more:** "rome" stops `ancient-rome`; "war" does not stop "warm".
+- **A paired screen never falls back to the showcase cards.** If the server cannot be reached it says so calmly. Otherwise a card a guardian had ruled out could come back.
+- **An assignment is done on a right answer or a hand-off to a person,** not on opening the card.
+- **`reviewed_at` stays empty on the seeded Cartridges.** The brief has them approved, but the builder cannot record a person's review.
+- **Look's Layer 1 rubric follows that layer's own question, the painting's lines (replaces the brief's example):** the example was about Plato's and Aristotle's hands, which became a card of their own, `look-athens-two-hands`.
+- **The spend ledger counts every character sent to Google, SSML tags included,** because Google bills for them.
+- **Google's credentials may still be read from the env file on demand** (`kernel/speech/google-cloud.ts`): `npm run wall:audio` relies on it. Nothing is read at import.
+- **`npm run judge:smoke` registers its temporary Cartridges as approved, in the family's lineup and with a unit,** because a boot now requires all three.
+
+---
+
 ## 23 December 2026: Database-backed Wonder Wall & Boat + Cloudflare R2 `Sulafat` audio cache
 
 - **Briefing the 4th and final slice of *The Wonder Wall & Tutor Kernel* (`docs/db-wall-r2-audio-slice.md`):**

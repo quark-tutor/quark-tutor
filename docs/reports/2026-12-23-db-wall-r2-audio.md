@@ -1,22 +1,23 @@
 # Report: database-backed Wonder Wall & Boat, and the R2 read-aloud cache
 
 **Brief:** `docs/db-wall-r2-audio-slice.md`
-**Date:** 23 December 2026, 21:54 to 22:28. Size: a slice (8 hours).
+**Date:** built 23 December 2026, 21:54 to 22:28, and closed the same day. Size: a slice (8 hours).
 **Branch:** `phase-1-kernel`, the one checked out and the one the brief names
-**Stop:** the plate, the brief's only stop
-**Cost:** about $0.19 at list prices. $0.1712 is the seed's 32 new read-aloud clips, which are free inside Google's first million characters a month. The rest is under $0.02: model calls and one test clip in each smoke run.
+**Closed at:** 22:42 on 23 December 2026, on `/wwc:release` (its step 0)
+**Brandon's word:** `/wwc:release` at the plate, 22:42, typed clean with no failure named. The brief has no *Your look*, so no check was his to take.
+**Cost:** about $0.19 at list prices. $0.1712 is the seed's 32 new read-aloud clips, which are free inside Google's first million characters a month. The rest is under $0.02: model calls and one test clip in each smoke run. Claude Code's own session cost: not read.
 
 ---
 
-**It works.** A paired screen now draws its wall from the database: ten approved units, tiles that rotate each day, no subject twice in a week, and whatever a guardian rules out gone at once. Read-aloud clips live in Cloudflare R2, so each is synthesized once and streamed after that. The public `/wall` is still the six showcase cards at $0. `npm run wall:smoke` proves it on the real test database and R2, 18 of 18 checks. It is on `phase-1-kernel` only; `main` is unchanged.
+**It works.** A paired screen now draws its wall from the database: ten approved units, tiles that rotate each day, no subject twice in a week, and whatever a guardian rules out gone at once. Read-aloud clips live in Cloudflare R2, so each is synthesized once and streamed after that. The public `/wall` is still the six showcase cards at $0. `npm run wall:smoke` proves it on the real test database and R2, 18 of 18 checks. It is on `phase-1-kernel`, and none of it is on `main` yet: the release that follows this close has its own report.
 
-**One thing touches a rule, so you should know it before you release.** Rule 2 says nothing reaches a child without a guardian's "Looks good" tap. As the brief decided, a unit that touches none of the 24 value points goes onto a child's wall with no tap. A unit that does touch one never appears until its assignment has passed. No real child can see either yet, because no real device can be paired. The guardian screen in the next project is where that tap would go.
+**One thing touches a rule, so it is said first.** Rule 2 says nothing reaches a child without a guardian's "Looks good" tap. As the brief decided, a unit that touches none of the 24 value points goes onto a child's wall with no tap. A unit that does touch one never appears until its assignment has passed. No real child can see either yet, because no real device can be paired. The guardian screen in the next project is where that tap would go.
 
 ## Couldn't check
 
 - **How the 32 new clips sound.** I can't listen. I checked that each is a whole MP3, plays in the browser, and carries the Hawaiian sound marks (3 words in the Hōkūleʻa passage). Whether the words sound right is for an ear; the ʻŌlelo Hawaiʻi ear-tuning is already its own job in `docs/bugs.md`.
 - **A real iPad.** No pairing screen exists. The paired checks used desktop Chrome and a made-up device. The byte ranges iPad Safari asks for (206) were checked by request.
-- **The Vercel preview's pages.** I read only the build: `success` on `d4aa93d`. Changes after that commit are to the two new scripts and this report.
+- **The Vercel preview's pages.** I read only the build: `success` on `d4aa93d`. Changes after that commit are to the two new scripts and the documents.
 - **Live.** No live database exists. `wall:seed:live` and `wall:smoke:live` are defined and were never run.
 
 ## What was done
@@ -29,8 +30,9 @@ The job ran straight through. The brief's row was the only one at *next*, with n
 4. **Read-aloud (`kernel/speech/clip-cache.ts`, `/api/speech/say`).** It looks in the site's own clips, then this machine's cache, then R2. Only a paired device or a developer's machine can cause a new clip. Text that no approved unit or Boat trade holds gets 404.
 5. **`npm run wall:seed` and `npm run wall:smoke`.** The seed is safe to repeat. The smoke takes 17 seconds and removes everything it makes.
 6. **`npm run judge:smoke` updated.** Boots now need an approved Cartridge that the family has on, with a unit, so its temporary ones are made that way.
+7. **Records, at the close.** `docs/as-built.md` has a new top section and `docs/decisions.md` has the calls below with your word. `docs/02` and `docs/05` each say how their part is built. The `README.md` status line says this work waits for the next release. The board row is *on hold*, waiting on "the next release", and the board page is rebuilt.
 
-Commits: `eb7efe5` (board row, brief, decision), `9a14201` (catalog, wall, audio), `d4aa93d` (seed and smokes), then this report's commit.
+Commits: `eb7efe5` (board row, brief, decision), `9a14201` (catalog, wall, audio), `d4aa93d` (seed and smokes), `684e426` and `df1f3e9` (the plate), then the close's commit with the records and this report.
 
 ### What the brief did not foresee, and what I decided
 
@@ -75,18 +77,19 @@ An early `wall:smoke` run failed two checks. Both were mistakes in the smoke, no
 - **The Hōkūleʻa card's second layer is about swells but shows the star diagram again.** Nothing breaks.
 - **Google's sign-in library warns that an option we pass (`keyFilename`) is deprecated.** Nothing breaks today; a later version of the library may drop it.
 
+## Not done
+
+- Nothing in the brief is dropped, and no check is left as a check.
+
 ## What is where
 
-- **`phase-1-kernel`:** everything above. **`main` and `quarktutor.org`:** unchanged.
+- **`phase-1-kernel`:** closed and pushed. **`main` and `quarktutor.org`:** unchanged at `b54e72d` until the release.
 - **`quark-tutor-test`:** the catalog and its 65 clips stay, as the brief asked, with 32 ledger lines for the seed's spend. No smoke rows are left.
 - **This computer:** the server I started is stopped, my browser tab is closed, and the made-up device's cookie is removed.
 - **Quark v1:** not touched. No child is named in any file.
-- **To see a paired screen yourself:** `npm run wall:smoke -- --pair-only --token=<32 or more made-up characters>`, put that token in a `quark_device` cookie on `http://127.0.0.1:<port>` (`localhost` does not accept it), then `npm run wall:smoke -- --cleanup-only`.
 
-## At the close
+## What you now do differently
 
-This is the last of 4 slices. At the close or release, this slice and the project row *The Wonder Wall & Tutor Kernel* both move to `live`. The records (as-built, decisions, README, spec pages) are the close's work and are not written yet.
-
-The brief has nothing for your eyes, so there is no *Your look*.
-
-At the last stop, type `/wwc:close` to close and hold, or `/wwc:release` to close and release.
+- **After any change to `cartridges/wall-catalog.ts`, run `npm run wall:seed`.** It updates the test database and makes only the clips that are new. With nothing changed it costs $0.
+- **`npm run wall:smoke`** proves the database wall and the R2 clips in about 17 seconds for under $0.01, any time after a seed.
+- **To see a paired screen:** `npm run wall:smoke -- --pair-only --token=<32 or more made-up characters>`, put that token in a `quark_device` cookie on `http://127.0.0.1:<port>` (`localhost` does not accept it), then `npm run wall:smoke -- --cleanup-only`, which also prints what the screen saved. Use this one rather than `judge:smoke -- --pair-only`: it also sets Boat to the 5s and 6s.

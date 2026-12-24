@@ -51,6 +51,8 @@ Locking a favorite Cartridge (*"Finish math before you can open Story"*) turns c
 2. **Lead with their strongest lens:** Open the avoided Cartridge through whichever Lens (`build`, `story`, `humor`, `explore`) the child has been pulling deepest on elsewhere that week.
 3. **Recycle unseen units & tell parents plainly:** Unopened units stay available for a future week rather than expiring unseen, and persistent avoidance is reported plainly in the Sunday digest so Mom or Dad—not a screen lock—decides whether to sit beside them for two minutes.
 
+**How it is built (23 Dec 2026, `kernel/planner/`):** a tile skipped on 3 active days opens Layer 1 with the unit's shorter `doorstepPhrases` when it has them, and prefers a unit in the lens where the child has chosen *Go deeper* most often. Unopened units come back; finished ones do not. Two units that share a subject tag are never on one child's wall in the same week. The Sunday digest is not built.
+
 ---
 
 ## 3. Keeping What Proved True in Quark v1

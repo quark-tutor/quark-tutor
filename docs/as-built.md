@@ -4,6 +4,39 @@ What exists in `quark-tutor` right now, newest first. Updated at every `/wwc:clo
 
 ---
 
+## 23 December 2026: the wall from the database, the Commons catalog, and read-aloud clips in R2 (`phase-1-kernel`)
+
+**Where it stands:** built and closed on `phase-1-kernel` on 23 December 2026, and not yet on `main`. A paired screen draws its daily wall from `quark-tutor-test`: ten approved units, tiles that rotate each day, one subject to a week, and nothing a guardian has turned off or blackballed. Read-aloud clips are kept in Cloudflare R2, so each is synthesized once and streamed after that. A screen with no paired device still gets the six showcase cards at `$0`, with no database call. `npm run wall:smoke` proved it against the real test database and R2 (18 of 18 checks). `npm test` passes (`19/19` files, `225/225` tests), `npm run typecheck` has `0` errors, and `npm run build` is clean (`23/23` pages). No migration was added, the 42 baked clips are unchanged, Vercel still holds no secret, no live database exists, and `../quark` (v1 live) and both of its databases are untouched. This is the last of the four slices of *The Wonder Wall & Tutor Kernel*.
+
+### What exists outside the repository (23 Dec 2026)
+- **Supabase (`quark-tutor-test`):** the catalog stays there: 11 skills, 6 approved Cartridges, 10 approved units and 65 `content_items` audio rows. `spend_ledger` holds the seed's 32 text-to-speech lines (`$0.1712` at list price) beside the judge job's 55 lines. No family, child or device row is left.
+- **Cloudflare R2 (`quark-tutor-test`):** 65 clips under `speech/sulafat/`.
+
+### What was added on `phase-1-kernel` (23 Dec 2026)
+- **Commons catalog (`cartridges/wall-catalog.ts`):** the 11 skills, the 6 Wonder Wall Cartridges and 10 units, two for each Inquiry Cartridge: the five showcase cards, and `look-athens-two-hands`, `wonder-two-hulls`, `listen-four-notes`, `world-hokulea-wayfinding` and `story-aesop-tortoise-hare`. Every layer has a `rubric` for the judge. The two canoe cards draw their diagrams as inline SVG. `inquiryUnitProblem()` refuses a unit that cannot be taught.
+- **Cartridges read their unit from the boot (`cartridges/wall-cartridges.ts`):** an Inquiry Cartridge shows `assignment`'s unit, or its built-in showcase card when it is given none, and starts afresh when the saved state belongs to another unit. Boat takes its goods from `settings.goods` (`{ id, price, maxCrates? }`, from timber, rope, jars and salt), so a family can set the 5s and 6s.
+- **Governance (`kernel/planner/governance.ts`):** one set of questions, asked by the wall and by every boot. A Cartridge must be approved. The child's `family_cartridges` row wins over the household's; `enabled = false` or `slots_per_day = 0` turns it off. With no row, the six Wonder Wall tiles are on and any other Cartridge is off. An unlifted blackball stops the Cartridge, topic or value point it names; topics match by whole words, without accents.
+- **Daily wall (`kernel/planner/wall-loader.ts`, `wall-composer.ts`, `GET /api/kernel/wall`):** uses today's `assignments`, and for an empty slot picks an approved unit the child has not finished, near their reading band, sharing no subject tag with another tile that week, and touching no value point. It saves that pick as a `live`, `passed` assignment with no guardian tap. A unit that touches a value point appears only through an assignment that has already passed.
+  - An unopened unit comes back on a later day; a finished one is not repeated.
+  - After 3 active days without a tile, that tile alone opens with its shorter passage and leads with the lens the child goes deeper on most. Nothing is locked.
+  - The reply holds tile words and order only, and names no one.
+- **Boot and turns (`kernel/turns/persist.ts`):** a boot is refused with `403` or `404` for what the wall would not show. A turn records its `assignment_id`; a `right` or a hand-off marks the assignment `done`.
+- **Kernel shell (`app/kernel-shell.tsx`):** draws the server's wall on the device's real date. A paired screen that cannot reach the server says so calmly and never falls back to the showcase cards.
+- **Read-aloud (`kernel/speech/clip-cache.ts`, `commons-allowlist.ts`, `/api/speech/say`):** looks in `public/wall-audio/`, then `.speech-cache/`, then R2 (`speech/sulafat/<hash>.mp3`), and names the place in `X-Speech-Cache-Source`. Whole clips and byte ranges (`206`) both work. Only a paired device or local development can cause a new clip, which is kept in R2, listed in `content_items` and written to `spend_ledger`. Text that no approved unit, showcase card or Boat trade holds gets `404`.
+- **`npm run wall:seed`:** puts the catalog and its clips in place and costs `$0` when nothing changed. It stops itself before `$0.25` of text-to-speech. `wall:seed:live` is defined and has never been run.
+- **`npm run wall:smoke`:** 18 checks in about 17 seconds, under `$0.01`, leaving nothing behind. `--pair-only` and `--cleanup-only` set up and remove a hand-paired screen. `wall:smoke:live` is defined and has never been run.
+- **Tests:** 62 new, in four new files (`governance`, `wall-loader`, `wall-catalog`, `clip-cache`) and the existing ones, over one shared in-memory database (`kernel/testing/fake-db.ts`).
+
+### What is NOT built yet
+- No pairing screen: no real device can be paired, so no real child sees a database unit yet.
+- No guardian screen: no "Looks good" tap, lineup or blackball can be set except by hand in the database.
+- `values_points` is empty, and no one but the builder has read the five new cards; the Cartridges' `reviewed_at` is empty for that reason.
+- Two units a tile: a child who finishes both loses that tile until more are written.
+- `slots_per_day` above 1 shows one tile. Avoidance is not reported to a parent anywhere.
+- No live Supabase project and no live R2 bucket.
+
+---
+
 ## 23 December 2026: the live answer judge, the calm rushing stop, and turn persistence for a paired device (`phase-1-kernel`)
 
 **Where it stands:** `phase-1-kernel` was released to `main` on 23 December 2026 at commit `b54e72d` (`b54e72d1ffe40c31e2d67be5d5a0757c7367bf9f`), and `https://quarktutor.org` serves it. An answer on `/wall` is judged by a real model (Anthropic first, Gemini as its backup, the word rule last) inside 3 seconds, and the Cartridge shows one of five lines written in advance for the verdict; nothing a model writes reaches a child. Rushing ends the session calmly. A paired device boots each Cartridge from its saved state and saves its turns to `quark-tutor-test`; a screen with no paired device keeps turns in the page's memory and, in production, is judged by the word rule at `$0`. `npm run judge:smoke` proved it against the real Anthropic API, the real Gemini API and the test database (37 of 37 checks). `npm test` passes (`15/15` files, `163/163` tests), `npm run typecheck` has `0` errors, and `npm run build` is clean (`22/22` pages). No migration was added, the 42 baked clips are unchanged, Vercel still holds no secret, no live database exists, and `../quark` (v1 live) and both of its databases are untouched. Next in *The Wonder Wall & Tutor Kernel*: *Database-backed Wonder Wall & Boat + R2 Sulafat audio cache*.
