@@ -4,6 +4,12 @@ Every product, architecture, and workflow decision `quark-tutor` rests on, newes
 
 ---
 
+## 23 December 2026: Released to `main` (`403e7e8`)
+
+- **Released to `main`, 23 December 2026:** database-backed Wonder Wall & Boat and the R2 read-aloud cache (`docs/db-wall-r2-audio-slice.md`, plus the prior release's records commits `8b54abd` and `82b97b0`, 8 commits fast-forwarded `b54e72d..403e7e8`). Brandon typed `/wwc:job docs/db-wall-r2-audio-slice.md` to start the job, `/wwc:release` cleanly at the plate (22:42), and `"go"` at the release stop (22:51). The push changed no migration, so it started no migrations run. This is the last slice of *The Wonder Wall & Tutor Kernel*, so the project is live. On `https://quarktutor.org` the database wall is asleep: Vercel holds no database or R2 key, and no device is paired.
+
+---
+
 ## 23 December 2026: Neutral units need no tap yet, new Cartridges start off, and the database wall job's other builder's calls
 
 Builder's calls, made in the database wall and R2 audio job on 23 December 2026 and said at its plate (`docs/reports/2026-12-23-db-wall-r2-audio.md`). Brandon typed `/wwc:job docs/db-wall-r2-audio-slice.md` to start the job and `/wwc:release` at the plate at 22:42, clean, with no failure named.
