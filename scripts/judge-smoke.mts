@@ -17,8 +17,8 @@
 // does (they call no model and spend nothing):
 //   --pair-only --token=<a made-up token of 32+ characters>
 //       makes the made-up family, child and device for that token, registers the showcase
-//       Cartridges "wonder" and "boat" as temporary rows, and stops, leaving them in place. A
-//       browser whose `quark_device` cookie holds the token is then a paired screen.
+//       Cartridges "wonder" and "boat" as temporary rows if `npm run wall:seed` has not already
+//       put them there, and stops, leaving them in place. A browser whose `quark_device` cookie holds the token is then a paired screen.
 //   --cleanup-only
 //       says what that screen saved, then removes all of it.
 //   --ledger
@@ -279,11 +279,9 @@ try {
       must(pairToken.length >= 32 && pairToken.length <= 512, "pass --token=<a made-up token of 32 or more characters>");
       const taken = await database.from("cartridges").select("id, summary").in("id", SHOWCASE.map((c) => c.id));
       must(!taken.error, describeError(taken.error));
-      const real = taken.data.filter((row) => row.summary !== TEMPORARY).map((row) => row.id);
-      must(real.length === 0, `already registered, and not by this script: ${real.join(", ")}. Nothing was changed.`);
       const missing = SHOWCASE.filter((c) => !taken.data.some((row) => row.id === c.id));
       if (missing.length > 0) {
-        const made = await database.from("cartridges").insert(missing.map((c) => ({ ...c, version: "0.0.0", title: `Judge smoke (${c.id})`, summary: TEMPORARY })));
+        const made = await database.from("cartridges").insert(missing.map((c) => ({ ...c, status: "approved", version: "0.0.0", title: `Judge smoke (${c.id})`, summary: TEMPORARY })));
         must(!made.error, `cartridges — ${describeError(made.error)}`);
       }
       const skill = await database.from("skills").select("key, title").eq("key", "math.times-3-4").maybeSingle();
@@ -443,7 +441,7 @@ try {
   section("3. A paired device, its session and its turns (Postgres)");
 
   await check("the tables this job writes all answer, read before anything is written", async () => {
-    const tables = ["skills", "cartridges", "families", "children", "devices", "sessions", "cartridge_states", "learning_events", "skill_states", "review_queue", "spend_ledger"];
+    const tables = ["skills", "cartridges", "families", "children", "devices", "sessions", "cartridge_states", "learning_events", "skill_states", "review_queue", "spend_ledger", "curriculum_units", "family_cartridges", "assignments", "blackballs"];
     for (const table of tables) {
       const { error } = await database.from(table).select("*").limit(1);
       must(!error, `${table} — ${describeError(error)}`);
@@ -461,13 +459,21 @@ try {
     const skill = await database.from("skills").insert({ key: ids.skill, domains: ["math"], title: "Judge smoke skill" });
     must(!skill.error, `skill — ${describeError(skill.error)}`);
     const cartridges = await database.from("cartridges").insert([
-      { id: ids.practice, version: "0.0.0", title: "Judge smoke (practice)", summary: "Temporary smoke row.", kind: "practice", skill_keys: [ids.skill] },
-      { id: ids.explore, version: "0.0.0", title: "Judge smoke (exploration)", summary: "Temporary smoke row.", kind: "exploration", skill_keys: [] },
+      { id: ids.practice, status: "approved", version: "0.0.0", title: "Judge smoke (practice)", summary: "Temporary smoke row.", kind: "practice", skill_keys: [ids.skill] },
+      { id: ids.explore, status: "approved", version: "0.0.0", title: "Judge smoke (exploration)", summary: "Temporary smoke row.", kind: "exploration", skill_keys: [] },
     ]);
     must(!cartridges.error, `cartridges — ${describeError(cartridges.error)}`);
+    const unit = await database.from("curriculum_units").insert({
+      cartridge_id: ids.explore, reading_band: "chapter_books", subject_tags: [`${PREFIX}${run}`],
+      payload: { ...INQUIRY_UNITS.wonder, unitId: `${PREFIX}${run}-unit` }, approved: true,
+    });
+    must(!unit.error, `unit — ${describeError(unit.error)}`);
     const family = await database.from("families").insert({ name: ids.family }).select("id, family_seed").single();
     must(!family.error, `family — ${describeError(family.error)}`);
     familyId = family.data.id;
+    // A Cartridge outside the Wonder Wall is off until the family turns it on.
+    const lineup = await database.from("family_cartridges").insert([ids.practice, ids.explore].map((id) => ({ family_id: familyId, cartridge_id: id, enabled: true })));
+    must(!lineup.error, `lineup — ${describeError(lineup.error)}`);
     const child = await database
       .from("children")
       .insert({ family_id: familyId, nickname: `${PREFIX}child`, birth_month: "2017-03-01", reading: "chapter_books" })
@@ -484,7 +490,7 @@ try {
     deviceId = device.data.id;
     seeds = { child: Buffer.from(String(child.data.child_seed).slice(2), "hex"), family: Buffer.from(String(family.data.family_seed).slice(2), "hex") };
     must(seeds.child.length === 32 && seeds.family.length === 32, "the seeds are not 32 bytes");
-    return "1 skill, 2 Cartridges, 1 family, 1 child, 1 device (its token stored only as a SHA-256 hash)";
+    return "1 skill, 2 approved Cartridges, 1 unit, 1 family, 1 child, 1 device (its token stored only as a SHA-256 hash)";
   });
 
   const asDevice = new Headers({ authorization: `Bearer ${deviceToken}` });
@@ -785,6 +791,7 @@ try {
           familyIds.length ? database.from("spend_ledger").delete().in("family_id", familyIds) : null,
           // Deleting a family takes its child, device, sessions, turns, states, skills and reviews with it.
           database.from("families").delete().like("name", `${PREFIX}%`),
+          database.from("curriculum_units").delete().like("cartridge_id", `${PREFIX}%`),
           database.from("cartridges").delete().like("id", `${PREFIX}%`),
           database.from("skills").delete().like("key", `${PREFIX}%`),
           // The showcase Cartridges and the skill a --pair-only run registered, by their mark.
@@ -803,6 +810,7 @@ try {
           ["children", "nickname", "children"],
           ["devices", "label", "devices"],
           ["cartridges", "id", "Cartridges"],
+          ["curriculum_units", "cartridge_id", "units"],
           ["skills", "key", "skills"],
           ["cartridge_states", "cartridge_id", "saved states"],
           ["learning_events", "cartridge_id", "turns"],
@@ -831,7 +839,7 @@ try {
         if (markedCartridges.data.length > 0) left.push(`${markedCartridges.data.length} temporary Cartridges`);
         if (markedSkills.data.length > 0) left.push(`${markedSkills.data.length} temporary skills`);
         must(left.length === 0, `left behind: ${left.join(", ")}`);
-        return "0 smoke rows in 11 tables";
+        return "0 smoke rows in 12 tables";
       });
     } catch (error) {
       if (!(error instanceof CheckFailed)) {
